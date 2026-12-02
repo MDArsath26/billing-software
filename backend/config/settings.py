@@ -31,6 +31,14 @@ PORT = int(os.getenv("PORT", 8000))
 SECRET_KEY = os.getenv("SECRET_KEY", "unsafe-local-secret")
 DEBUG = os.getenv("DEBUG", "True") == "True"
 
+if not DEBUG and SECRET_KEY in (
+    "",
+    "unsafe-local-secret",
+    "put-strong-secret-here",
+    "django-insecure-change-this",
+):
+    raise RuntimeError("A strong SECRET_KEY environment variable is required when DEBUG=False.")
+
 # ------------------------
 # Allowed hosts (env-based)
 # ------------------------
@@ -70,6 +78,7 @@ INSTALLED_APPS = [
     "rest_framework",
     # Your apps
     "accounts",
+    "tenants",
     "products",
     "sales",
     "reports",
@@ -87,6 +96,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "config.middleware.MaintenanceModeMiddleware",
+    "config.middleware.TenantScopingMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -202,6 +213,7 @@ CORS_ALLOW_HEADERS = [
     "user-agent",
     "x-csrftoken",
     "x-requested-with",
+    "x-tenant-id",
 ]
 
 # ------------------------

@@ -1,25 +1,39 @@
-from mongoengine import Document, StringField, DecimalField, IntField, BooleanField, DateTimeField, ReferenceField
+from mongoengine import StringField, DecimalField, IntField, BooleanField, DateTimeField, ReferenceField
 from datetime import datetime
+from config.tenant_models import TenantScopedDocument
 
 
-class Category(Document):
-    name = StringField(required=True, unique=True)
+class Category(TenantScopedDocument):
+    name = StringField(required=True)
     created_at = DateTimeField(default=datetime.utcnow)
 
-    meta = {"collection": "categories"}
+    meta = {
+        "collection": "categories",
+        "indexes": [
+            "store_id",
+            {"fields": ["store_id", "name"], "unique": True},
+        ],
+    }
 
 
-class SubCategory(Document):
+class SubCategory(TenantScopedDocument):
     name = StringField(required=True)
     category = ReferenceField(Category, required=True, reverse_delete_rule=2)  # 2 = DENY
     created_at = DateTimeField(default=datetime.utcnow)
 
-    meta = {"collection": "subcategories"}
+    meta = {
+        "collection": "subcategories",
+        "indexes": [
+            "store_id",
+            ("store_id", "category"),
+            {"fields": ["store_id", "category", "name"], "unique": True},
+        ],
+    }
 
 
-class Product(Document):
+class Product(TenantScopedDocument):
     name = StringField(required=True)
-    sku = StringField(required=True, unique=True)
+    sku = StringField(required=True)
     barcode = StringField(null=True)
     hsn_code = StringField(null=True)
 
@@ -37,5 +51,9 @@ class Product(Document):
 
     meta = {
         "collection": "products",
-        "indexes": ["sku", "barcode"],
+        "indexes": [
+            {"fields": ["store_id", "sku"], "unique": True},
+            ("store_id", "barcode"),
+            ("store_id", "created_at"),
+        ],
     }

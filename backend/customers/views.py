@@ -4,12 +4,12 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from mongoengine.errors import DoesNotExist, NotUniqueError
 
-
+from accounts.permissions import IsStoreMember
 from .models import Customer
 from .serializers import CustomerSerializer
 
 class CustomerListCreateView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsStoreMember]
 
     def get(self, request):
         search = request.query_params.get('search', '')
@@ -20,7 +20,7 @@ class CustomerListCreateView(APIView):
                  customers = Customer.objects(phone__icontains=search)
         else:
             customers = Customer.objects.all()
-        
+
         serializer = CustomerSerializer(customers, many=True)
         return Response(serializer.data)
 
@@ -35,7 +35,7 @@ class CustomerListCreateView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 class CustomerDetailView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsStoreMember]
 
     def get_object(self, id):
         try:
@@ -54,7 +54,7 @@ class CustomerDetailView(APIView):
         customer = self.get_object(id)
         if not customer:
             return Response(status=status.HTTP_404_NOT_FOUND)
-        
+
         serializer = CustomerSerializer(customer, data=request.data)
         if serializer.is_valid():
             try:

@@ -2,7 +2,6 @@ from django.db import models
 
 # Create your models here.
 from mongoengine import (
-    Document,
     EmbeddedDocument,
     StringField,
     DecimalField,
@@ -12,6 +11,7 @@ from mongoengine import (
     EmbeddedDocumentListField,
 )
 from datetime import datetime
+from config.tenant_models import TenantScopedDocument
 
 
 class InvoiceItem(EmbeddedDocument):
@@ -28,8 +28,8 @@ class InvoiceItem(EmbeddedDocument):
     line_total = DecimalField(required=True, precision=2, min_value=0)
 
 
-class Invoice(Document):
-    invoice_no = StringField(required=True, unique=True)
+class Invoice(TenantScopedDocument):
+    invoice_no = StringField(required=True)
 
     is_gst_enabled = BooleanField(default=True)
 
@@ -49,4 +49,10 @@ class Invoice(Document):
 
     items = EmbeddedDocumentListField(InvoiceItem)
 
-    meta = {"collection": "invoices", "indexes": ["invoice_no", "created_at"]}
+    meta = {
+        "collection": "invoices",
+        "indexes": [
+            {"fields": ["store_id", "invoice_no"], "unique": True},
+            ("store_id", "created_at"),
+        ],
+    }

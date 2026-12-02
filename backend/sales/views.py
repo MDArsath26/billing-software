@@ -7,9 +7,11 @@ from bson.errors import InvalidId
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
 
 from mongoengine.errors import NotUniqueError
 
+from accounts.permissions import IsStoreMember
 from .models import Invoice, InvoiceItem
 from .serializers import InvoiceCreateSerializer
 from products.models import Product
@@ -24,6 +26,7 @@ def generate_invoice_no():
 
 
 class InvoiceCreateAPIView(APIView):
+    permission_classes = [IsAuthenticated, IsStoreMember]
     # ✅ GET /api/invoices/?limit=50
     # ✅ GET /api/invoices/?days=7
     def get(self, request):
@@ -212,6 +215,7 @@ class InvoiceCreateAPIView(APIView):
 
 
 class InvoiceDetailAPIView(APIView):
+    permission_classes = [IsAuthenticated, IsStoreMember]
     def get(self, request, invoice_id):
         try:
             oid = ObjectId(invoice_id)

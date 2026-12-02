@@ -1,0 +1,523 @@
+from datetime import datetime
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+from bson import ObjectId
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.test import override_settings
+from rest_framework import status
+from rest_framework.test import APIClient, APITestCase
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from config.middleware import MAINTENANCE_CACHE_KEY
+from tenants.services.entitlement_service import EntitlementService
+
+User = get_user_model()
+
+
+class SuperAdminAuthAndGuardTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        self.superuser = User.objects.create_superuser(
+            username="admin@platform.com",
+            email="admin@platform.com",
+            password="AdminPassword123!",
+        )
+        self.shop_user = User.objects.create_user(
+            username="owner@shop.com",
+            email="owner@shop.com",
+            password="OwnerPassword123!",
+        )
+
+    @patch("accounts.views_admin.record_platform_audit")
+    def test_super_admin_login_succeeds_with_platform_admin_claims(self, mock_audit):
+        resp = self.client.post(
+            "/api/admin/auth/login/",
+            {"username": "admin@platform.com", "password": "AdminPassword123!"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertIn("access", resp.data)
+        self.assertIn("refresh", resp.data)
+        self.assertTrue(resp.data["user"]["is_platform_admin"])
+        self.assertEqual(resp.data["user"]["role"], "SUPER_ADMIN")
+        mock_audit.assert_called_once()
+        self.assertEqual(
+            mock_audit.call_args.kwargs["action"], "SUPER_ADMIN_LOGIN_SUCCESS"
+        )
+
+    def test_standard_shop_user_rejected_on_admin_login(self):
+        resp = self.client.post(
+            "/api/admin/auth/login/",
+            {"username": "owner@shop.com", "password": "OwnerPassword123!"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(
+            resp.data["detail"], "Access restricted to platform administrators."
+        )
+
+    def test_standard_user_jwt_rejected_by_admin_route_guard(self):
+        refresh = RefreshToken.for_user(self.shop_user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {refresh.access_token}")
+        resp = self.client.get("/api/admin/auth/me/")
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_super_admin_jwt_accepted_by_admin_route_guard(self):
+        refresh = RefreshToken.for_user(self.superuser)
+        refresh["is_platform_admin"] = True
+        refresh["role"] = "SUPER_ADMIN"
+        access = refresh.access_token
+        access["is_platform_admin"] = True
+        access["role"] = "SUPER_ADMIN"
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
+        resp = self.client.get("/api/admin/auth/me/")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["username"], "admin@platform.com")
+
+    def test_admin_refresh_rejects_non_admin_token(self):
+        refresh = RefreshToken.for_user(self.shop_user)
+        resp = self.client.post(
+            "/api/admin/auth/refresh/",
+            {"refresh": str(refresh)},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class MiddlewareTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        self.superuser = User.objects.create_superuser(
+            username="root@platform.com",
+            email="root@platform.com",
+            password="RootPassword123!",
+        )
+        self.shop_user = User.objects.create_user(
+            username="cashier@shop.com",
+            email="cashier@shop.com",
+            password="CashierPassword123!",
+        )
+
+    def test_maintenance_mode_blocks_shop_routes_but_allows_admin_routes(self):
+        cache.set(
+            MAINTENANCE_CACHE_KEY,
+            {"maintenance_mode": True, "maintenance_message": "Upgrading database"},
+            60,
+        )
+        shop_resp = self.client.get("/api/products/")
+        self.assertEqual(shop_resp.status_code, 503)
+        self.assertTrue(shop_resp.json()["maintenance_mode"])
+
+        self.client.force_authenticate(user=self.superuser)
+        admin_resp = self.client.get("/api/admin/auth/me/")
+        self.assertEqual(admin_resp.status_code, status.HTTP_200_OK)
+
+    @patch("config.middleware.Store")
+    @patch("config.middleware.StoreMembership")
+    def test_suspended_store_blocks_store_user_requests(
+        self, mock_membership_cls, mock_store_cls
+    ):
+        cache.set(
+            MAINTENANCE_CACHE_KEY,
+            {"maintenance_mode": False, "maintenance_message": ""},
+            60,
+        )
+        store_oid = ObjectId()
+        mock_membership_cls.objects.return_value.first.return_value = SimpleNamespace(
+            user_id=str(self.shop_user.id),
+            store_id=str(store_oid),
+            role="CASHIER",
+            is_active=True,
+        )
+        mock_store_cls.objects.return_value.first.return_value = SimpleNamespace(
+            id=store_oid,
+            status="SUSPENDED",
+            status_reason="Non-payment",
+        )
+
+        refresh = RefreshToken.for_user(self.shop_user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {refresh.access_token}")
+        resp = self.client.get("/api/products/")
+        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(resp.json()["status"], "SUSPENDED")
+
+
+class EntitlementServiceTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+
+    @patch("tenants.services.entitlement_service.EntitlementService.get_usage_metrics")
+    @patch("tenants.services.entitlement_service.EntitlementService._resolve_plan_and_store")
+    def test_overrides_take_precedence_over_plan_defaults(
+        self, mock_resolve, mock_usage
+    ):
+        store_oid = ObjectId()
+        plan_oid = ObjectId()
+        mock_store = SimpleNamespace(
+            id=store_oid,
+            status="ACTIVE",
+            subscription_plan_id=str(plan_oid),
+            plan_overrides={
+                "features": {"export_excel": True},
+                "limits": {"product_limit": 250},
+            },
+        )
+        mock_plan = SimpleNamespace(
+            id=plan_oid,
+            name="Free Core",
+            code="FREE",
+            features={"export_excel": False, "clothing_variants": True},
+            limits={"product_limit": 100, "staff_limit": 1, "monthly_invoices": 300},
+        )
+        mock_resolve.return_value = (mock_store, mock_plan)
+        mock_usage.return_value = {
+            "product_limit": 150,
+            "staff_limit": 1,
+            "monthly_invoices": 10,
+        }
+
+        self.assertTrue(EntitlementService.has_feature(str(store_oid), "export_excel"))
+        within, used, max_limit = EntitlementService.check_limit(
+            str(store_oid), "product_limit"
+        )
+        self.assertTrue(within)
+        self.assertEqual(used, 150)
+        self.assertEqual(max_limit, 250)
+
+
+class AdminPlanAndAuditEndpointsTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        self.superuser = User.objects.create_superuser(
+            username="super@platform.com",
+            email="super@platform.com",
+            password="SuperPassword123!",
+        )
+        self.client.force_authenticate(user=self.superuser)
+
+    @patch("tenants.views_admin.record_platform_audit")
+    @patch("tenants.views_admin.SubscriptionPlan")
+    def test_create_plan_validates_and_returns_201(self, mock_plan_cls, mock_audit):
+        mock_plan_cls.objects.return_value.first.return_value = None
+        plan_instance = MagicMock()
+        plan_instance.id = ObjectId()
+        plan_instance.name = "Starter"
+        plan_instance.code = "STARTER"
+        plan_instance.description = "Starter tier"
+        plan_instance.is_active = True
+        plan_instance.is_archived = False
+        plan_instance.price = Decimal("499.00")
+        plan_instance.billing_interval = "MONTHLY"
+        plan_instance.features = {"export_excel": True}
+        plan_instance.limits = {"product_limit": 200}
+        plan_instance.created_at = datetime.utcnow()
+        plan_instance.updated_at = datetime.utcnow()
+        mock_plan_cls.return_value = plan_instance
+
+        resp = self.client.post(
+            "/api/admin/plans/",
+            {
+                "name": "Starter",
+                "code": "starter",
+                "price": "499.00",
+                "billing_interval": "MONTHLY",
+                "features": {"export_excel": True},
+                "limits": {"product_limit": 200},
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(resp.data["code"], "STARTER")
+        mock_audit.assert_called_once()
+        self.assertEqual(mock_audit.call_args.kwargs["action"], "PLAN_CREATED")
+
+    @patch("accounts.views_admin._build_audit_queryset")
+    def test_audit_log_csv_export_streams_utf8_csv(self, mock_build_qs):
+        fake_log = SimpleNamespace(
+            created_at=datetime(2026, 12, 2, 12, 0, 0),
+            actor_email="super@platform.com",
+            actor_role="SUPER_ADMIN",
+            action="SHOP_PROVISIONED",
+            entity_type="Store",
+            entity_id="abc123",
+            store_id="abc123",
+            reason="",
+            ip_address="127.0.0.1",
+            before_state={},
+            after_state={"name": "Arshad Menswear"},
+        )
+        mock_qs = MagicMock()
+        mock_qs.limit.return_value = [fake_log]
+        mock_build_qs.return_value = mock_qs
+
+        resp = self.client.get("/api/admin/audit-logs/export/")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertIn("text/csv", resp["Content-Type"])
+        body = b"".join(resp.streaming_content).decode("utf-8-sig")
+        self.assertIn("SHOP_PROVISIONED", body)
+        self.assertIn("Arshad Menswear", body)
+
+
+class AdminShopLifecycleAndSettingsTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        self.superuser = User.objects.create_superuser(
+            username="ops@platform.com",
+            email="ops@platform.com",
+            password="OpsPassword123!",
+        )
+        self.client.force_authenticate(user=self.superuser)
+
+    @patch("tenants.views_admin.record_platform_audit")
+    @patch("tenants.views_admin.StoreProfile")
+    @patch("tenants.views_admin.StoreMembership")
+    @patch("tenants.views_admin.SubscriptionPlan")
+    @patch("tenants.views_admin.Store")
+    def test_provision_shop_creates_store_owner_membership_and_profile(
+        self,
+        mock_store_cls,
+        mock_plan_cls,
+        mock_membership_cls,
+        mock_profile_cls,
+        mock_audit,
+    ):
+        plan_oid = ObjectId()
+        store_oid = ObjectId()
+
+        mock_plan = SimpleNamespace(
+            id=plan_oid, name="Growth", code="GROWTH", price=Decimal("999.00"), billing_interval="MONTHLY"
+        )
+        mock_plan_cls.objects.return_value.first.return_value = mock_plan
+
+        # Slug uniqueness check returns None
+        mock_store_cls.objects.return_value.first.return_value = None
+
+        store_instance = MagicMock()
+        store_instance.id = store_oid
+        store_instance.name = "Arshad Menswear"
+        store_instance.slug = "arshad-menswear"
+        store_instance.status = "ACTIVE"
+        store_instance.status_reason = ""
+        store_instance.subscription_plan_id = str(plan_oid)
+        store_instance.plan_starts_at = datetime.utcnow()
+        store_instance.plan_expires_at = None
+        store_instance.currency = "INR"
+        store_instance.time_zone = "Asia/Kolkata"
+        store_instance.created_at = datetime.utcnow()
+        mock_store_cls.return_value = store_instance
+
+        mock_membership_cls.objects.return_value.first.return_value = None
+        mock_profile_cls.objects.return_value.first.return_value = SimpleNamespace(
+            phone="9876543210", email="arshad@example.com", city="Pondicherry", trade_name="Arshad Menswear"
+        )
+
+        resp = self.client.post(
+            "/api/admin/shops/",
+            {
+                "name": "Arshad Menswear",
+                "slug": "arshad-menswear",
+                "owner_name": "Arshad",
+                "owner_email": "arshad@example.com",
+                "owner_phone": "9876543210",
+                "plan_id": str(plan_oid),
+                "initial_password": "TempPassword123!",
+                "city": "Pondicherry",
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(resp.data["shop"]["slug"], "arshad-menswear")
+        self.assertTrue(resp.data["credentials"]["user_created"])
+        self.assertTrue(User.objects.filter(email="arshad@example.com").exists())
+        mock_audit.assert_called_once()
+        self.assertEqual(mock_audit.call_args.kwargs["action"], "SHOP_PROVISIONED")
+
+    @patch("tenants.views_admin.record_platform_audit")
+    @patch("tenants.views_admin.EntitlementService.invalidate_store_cache")
+    @patch("tenants.views_admin.Store")
+    def test_suspend_shop_requires_reason_and_updates_status(
+        self, mock_store_cls, mock_invalidate, mock_audit
+    ):
+        store_oid = ObjectId()
+        store_instance = MagicMock()
+        store_instance.id = store_oid
+        store_instance.name = "Villianur Silks"
+        store_instance.status = "ACTIVE"
+        store_instance.status_reason = ""
+        store_instance.updated_at = datetime.utcnow()
+        mock_store_cls.objects.return_value.first.return_value = store_instance
+
+        # Missing reason fails
+        bad_resp = self.client.put(
+            f"/api/admin/shops/{store_oid}/status/",
+            {"status": "SUSPENDED", "reason": ""},
+            format="json",
+        )
+        self.assertEqual(bad_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Valid suspension succeeds
+        ok_resp = self.client.put(
+            f"/api/admin/shops/{store_oid}/status/",
+            {"status": "SUSPENDED", "reason": "Non-payment of setup fee"},
+            format="json",
+        )
+        self.assertEqual(ok_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(ok_resp.data["status"], "SUSPENDED")
+        mock_invalidate.assert_called_once_with(str(store_oid))
+        mock_audit.assert_called_once()
+        self.assertEqual(mock_audit.call_args.kwargs["action"], "SHOP_STATUS_CHANGED")
+
+    @patch("tenants.views_admin.record_platform_audit")
+    @patch("tenants.views_admin.PlatformConfig")
+    def test_platform_settings_updates_maintenance_mode(self, mock_cfg_cls, mock_audit):
+        cfg = MagicMock()
+        cfg.platform_name = "Billing SaaS"
+        cfg.support_email = "support@billingsaas.in"
+        cfg.support_phone = "9999999999"
+        cfg.maintenance_mode = False
+        cfg.maintenance_message = "Scheduled maintenance"
+        cfg.allow_new_registrations = False
+        cfg.updated_at = datetime.utcnow()
+        cfg.updated_by = ""
+        mock_cfg_cls.get_solo.return_value = cfg
+
+        resp = self.client.put(
+            "/api/admin/settings/platform/",
+            {"maintenance_mode": True, "maintenance_message": "Upgrading MongoDB"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(resp.data["maintenance_mode"])
+        self.assertEqual(resp.data["maintenance_message"], "Upgrading MongoDB")
+        mock_audit.assert_called_once()
+        self.assertEqual(
+            mock_audit.call_args.kwargs["action"], "PLATFORM_SETTINGS_UPDATED"
+        )
+
+    @patch("tenants.views_admin.connection")
+    @patch("tenants.views_admin.get_db")
+    @patch("tenants.views_admin.PlatformConfig")
+    def test_system_health_endpoint_reports_healthy(
+        self, mock_cfg_cls, mock_get_db, mock_conn
+    ):
+        mock_db = MagicMock()
+        mock_db.name = "billing_db"
+        mock_get_db.return_value = mock_db
+        mock_cfg_cls.get_solo.return_value = SimpleNamespace(maintenance_mode=False)
+
+        resp = self.client.get("/api/admin/system/health/")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["status"], "HEALTHY")
+        self.assertEqual(resp.data["components"]["mongodb"]["status"], "HEALTHY")
+        self.assertEqual(resp.data["components"]["sqlite"]["status"], "HEALTHY")
+
+    @patch("tenants.views_admin.SubscriptionPlan")
+    def test_monthly_plan_price_at_or_above_1000_rejected_by_policy(self, mock_plan_cls):
+        mock_plan_cls.objects.return_value.first.return_value = None
+        resp = self.client.post(
+            "/api/admin/plans/",
+            {
+                "name": "TooExpensive",
+                "code": "EXPENSIVE",
+                "price": "1000.00",
+                "billing_interval": "MONTHLY",
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("price", resp.data)
+
+    @patch("tenants.views_admin.Store")
+    def test_deleted_store_cannot_transition_back_to_active(self, mock_store_cls):
+        store_oid = ObjectId()
+        store_instance = MagicMock()
+        store_instance.id = store_oid
+        store_instance.status = "DELETED"
+        store_instance.status_reason = "Retention complete"
+        mock_store_cls.objects.return_value.first.return_value = store_instance
+
+        resp = self.client.put(
+            f"/api/admin/shops/{store_oid}/status/",
+            {"status": "ACTIVE", "reason": "Try restore"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("status", resp.data)
+
+    @patch("tenants.services.entitlement_service.SubscriptionPlan")
+    @patch("tenants.services.entitlement_service.EntitlementService._resolve_plan_and_store")
+    def test_expired_store_downgrades_to_free_entitlements(
+        self, mock_resolve, mock_plan_cls
+    ):
+        store_oid = ObjectId()
+        plan_oid = ObjectId()
+        mock_store = SimpleNamespace(
+            id=store_oid,
+            status="EXPIRED",
+            subscription_plan_id=str(plan_oid),
+            plan_overrides={
+                "features": {"advanced_reports": True},
+                "limits": {"product_limit": 9999},
+            },
+        )
+        mock_pro_plan = SimpleNamespace(
+            id=plan_oid,
+            name="Pro",
+            code="PRO",
+            features={"advanced_reports": True, "export_excel": True},
+            limits={"product_limit": 2000, "staff_limit": 10, "monthly_invoices": 5000},
+        )
+        mock_free_plan = SimpleNamespace(
+            features={"advanced_reports": False, "export_excel": False},
+            limits={"product_limit": 100, "staff_limit": 1, "monthly_invoices": 300},
+        )
+        mock_resolve.return_value = (mock_store, mock_pro_plan)
+        mock_plan_cls.objects.return_value.first.return_value = mock_free_plan
+
+        cfg = EntitlementService.get_effective_config(str(store_oid))
+        self.assertFalse(cfg["features"]["advanced_reports"])
+        self.assertEqual(cfg["limits"]["product_limit"], 100)
+
+
+class TenantQuerySetIsolationTests(APITestCase):
+    def test_tenant_queryset_fails_closed_without_context_and_scopes_with_context(self):
+        from config.tenant_context import clear_current_tenant, set_current_tenant, tenant_scope
+        from config.tenant_models import TenantContextError, TenantQuerySet
+        from products.models import Product
+
+        clear_current_tenant()
+        qs_unscoped = TenantQuerySet(Product, MagicMock())
+        with self.assertRaises(TenantContextError):
+            _ = qs_unscoped._query
+
+        p_no_ctx = Product(name="Shirt", sku="S-1", cost_price=10, selling_price=20)
+        with self.assertRaises(TenantContextError):
+            p_no_ctx.clean()
+
+        set_current_tenant("store-alpha")
+        try:
+            qs_scoped = TenantQuerySet(Product, MagicMock())
+            self.assertEqual(
+                qs_scoped._query_obj.to_query(Product), {"store_id": "store-alpha"}
+            )
+            p = Product(name="Shirt", sku="S-1", cost_price=10, selling_price=20, store_id="store-beta")
+            with self.assertRaises(Exception):
+                p.clean()
+        finally:
+            clear_current_tenant()
+
+        with tenant_scope("store-gamma"):
+            qs_ctx = TenantQuerySet(Product, MagicMock())
+            self.assertEqual(
+                qs_ctx._query_obj.to_query(Product), {"store_id": "store-gamma"}
+            )
+        with self.assertRaises(TenantContextError):
+            _ = TenantQuerySet(Product, MagicMock())._query
+

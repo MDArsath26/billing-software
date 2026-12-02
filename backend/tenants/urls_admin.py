@@ -1,0 +1,63 @@
+from django.urls import path
+
+from accounts.views_admin import (
+    AdminAuditLogExportAPIView,
+    AdminAuditLogListAPIView,
+    AdminLoginAPIView,
+    AdminMeAPIView,
+    AdminTokenRefreshAPIView,
+)
+from tenants.views_admin import (
+    AdminDashboardStatsAPIView,
+    AdminPlanDetailAPIView,
+    AdminPlanListCreateAPIView,
+    AdminPlatformSettingsAPIView,
+    AdminShopAssignPlanAPIView,
+    AdminShopDetailAPIView,
+    AdminShopListCreateAPIView,
+    AdminShopOverridesAPIView,
+    AdminShopSlugCheckAPIView,
+    AdminShopStatusAPIView,
+    AdminSystemHealthAPIView,
+)
+
+urlpatterns = [
+    # Auth (ADM-M1)
+    path("auth/login/", AdminLoginAPIView.as_view(), name="admin_login"),
+    path("auth/refresh/", AdminTokenRefreshAPIView.as_view(), name="admin_token_refresh"),
+    path("auth/me/", AdminMeAPIView.as_view(), name="admin_me"),
+    # Dashboard & System Health (ADM-M2)
+    path("dashboard/stats/", AdminDashboardStatsAPIView.as_view(), name="admin_dashboard_stats"),
+    path("system/health/", AdminSystemHealthAPIView.as_view(), name="admin_system_health"),
+    # Shops & Lifecycle (ADM-M3, ADM-M5)
+    path("shops/check-slug/", AdminShopSlugCheckAPIView.as_view(), name="admin_shop_check_slug"),
+    path("shops/", AdminShopListCreateAPIView.as_view(), name="admin_shop_list_create"),
+    path("shops/<str:shop_id>/", AdminShopDetailAPIView.as_view(), name="admin_shop_detail"),
+    path("shops/<str:shop_id>/status/", AdminShopStatusAPIView.as_view(), name="admin_shop_status"),
+    path(
+        "shops/<str:shop_id>/assign-plan/",
+        AdminShopAssignPlanAPIView.as_view(),
+        name="admin_shop_assign_plan",
+    ),
+    path(
+        "shops/<str:shop_id>/overrides/",
+        AdminShopOverridesAPIView.as_view(),
+        name="admin_shop_overrides",
+    ),
+    # Plans (ADM-M4)
+    path("plans/", AdminPlanListCreateAPIView.as_view(), name="admin_plan_list_create"),
+    path("plans/<str:plan_id>/", AdminPlanDetailAPIView.as_view(), name="admin_plan_detail"),
+    # Platform Settings (ADM-M6)
+    path(
+        "settings/platform/",
+        AdminPlatformSettingsAPIView.as_view(),
+        name="admin_platform_settings",
+    ),
+    # Audit Logs (ADM-M7)
+    path("audit-logs/", AdminAuditLogListAPIView.as_view(), name="admin_audit_logs"),
+    path(
+        "audit-logs/export/",
+        AdminAuditLogExportAPIView.as_view(),
+        name="admin_audit_logs_export",
+    ),
+]

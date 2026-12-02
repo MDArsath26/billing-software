@@ -27,12 +27,41 @@ import ProductForm from "./pages/Products/ProductForm";
 import CustomerList from "./pages/Customers/CustomerList";
 import Reports from "./pages/Reports/Reports.jsx";
 import Settings from "./pages/Settings/Settings";
+import AdminLogin from "./pages/SuperAdmin/AdminLogin";
+import AdminDashboard from "./pages/SuperAdmin/AdminDashboard";
+import ShopManagement from "./pages/SuperAdmin/ShopManagement";
+import ShopDetail from "./pages/SuperAdmin/ShopDetail";
+import PlanManager from "./pages/SuperAdmin/PlanManager";
+import AuditLogs from "./pages/SuperAdmin/AuditLogs";
+import PlatformSettings from "./pages/SuperAdmin/PlatformSettings";
+import AdminLayout from "./components/SuperAdminLayout/AdminLayout";
+import AdminProtectedRoute from "./components/SuperAdminLayout/AdminProtectedRoute";
 
 function App() {
   return (
     <Router>
       <AuthProvider>
         <Routes>
+          {/* Super Admin Portal Routes */}
+          <Route path="/super-admin/login" element={<AdminLogin />} />
+          <Route
+            path="/super-admin"
+            element={
+              <AdminProtectedRoute>
+                <AdminLayout />
+              </AdminProtectedRoute>
+            }
+          >
+            <Route index element={<Navigate to="dashboard" replace />} />
+            <Route path="dashboard" element={<AdminDashboard />} />
+            <Route path="shops" element={<ShopManagement />} />
+            <Route path="shops/:id" element={<ShopDetail />} />
+            <Route path="plans" element={<PlanManager />} />
+            <Route path="audit" element={<AuditLogs />} />
+            <Route path="settings" element={<PlatformSettings />} />
+          </Route>
+
+          {/* Store Owner / POS Routes */}
           <Route path="/login" element={<Login />} />
           
           <Route path="/" element={

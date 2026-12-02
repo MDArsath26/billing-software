@@ -16,7 +16,10 @@ dist/
 
 # Environment files
 .env
-.env.local
+.env.*
+.env_local
+.env_prod
+!.env.prod.example
 
 # OS
 .DS_Store

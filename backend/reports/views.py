@@ -3,6 +3,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 
+from accounts.permissions import IsStoreMember
 from datetime import datetime, timedelta
 from collections import defaultdict
 
@@ -10,17 +11,17 @@ from sales.models import Invoice
 from products.models import Product
 
 class DashboardStatsAPIView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsStoreMember]
 
     def get(self, request):
         # 1. Basic Counts
         total_invoices = Invoice.objects.count()
         total_products = Product.objects.count()
-        
+
         # 2. Total Revenue (Naive loop for MongoEngine, or use aggregation if preferred)
         # For small-medium apps, loop is fine. For scale, use pipeline.
         total_revenue = sum(inv.total for inv in Invoice.objects.only('total'))
-        
+
         # 3. Low Stock Products (< 5)
         low_stock_products = Product.objects.filter(stock_qty__lt=5).only('name', 'sku', 'stock_qty')
         low_stock_data = [
@@ -31,12 +32,12 @@ class DashboardStatsAPIView(APIView):
         # 4. Daily Sales (Last 7 Days)
         today = datetime.utcnow().date()
         start_date = today - timedelta(days=6) # 7 days including today
-        
+
         # We need datetime for query
         start_dt = datetime.combine(start_date, datetime.min.time())
-        
+
         recent_invoices = Invoice.objects.filter(created_at__gte=start_dt).only('created_at', 'total')
-        
+
         daily_map = defaultdict(float)
         # Initialize map with 0 for all 7 days
         for i in range(7):
@@ -48,7 +49,7 @@ class DashboardStatsAPIView(APIView):
             # If invoice is from today/yesterday etc. (UTC might cause slight offset depending on server)
             if date_str in daily_map:
                 daily_map[date_str] += float(inv.total)
-        
+
         daily_sales_data = [
             {"date": k, "revenue": v} for k, v in daily_map.items()
         ]
@@ -85,7 +86,7 @@ class DashboardStatsAPIView(APIView):
         return Response(data, status=status.HTTP_200_OK)
 
 class SalesReportAPIView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsStoreMember]
 
     def get(self, request):
         start_date_str = request.query_params.get('start_date')
@@ -96,7 +97,7 @@ class SalesReportAPIView(APIView):
         if start_date_str:
             start_date = datetime.strptime(start_date_str, "%Y-%m-%d")
             query = query.filter(created_at__gte=start_date)
-        
+
         if end_date_str:
             # End date should include the whole day, so add 1 day or set time to max
             end_date = datetime.strptime(end_date_str, "%Y-%m-%d") + timedelta(days=1)
@@ -106,14 +107,14 @@ class SalesReportAPIView(APIView):
         total_sales = 0
         total_tax = 0
         invoice_count = 0
-        
+
         daily_data = defaultdict(lambda: {"sales": 0, "tax": 0, "count": 0})
 
         for inv in query:
             total_sales += float(inv.total)
             total_tax += float(inv.tax_amount)
             invoice_count += 1
-            
+
             date_key = inv.created_at.date().strftime("%Y-%m-%d")
             daily_data[date_key]["sales"] += float(inv.total)
             daily_data[date_key]["tax"] += float(inv.tax_amount)
@@ -130,11 +131,11 @@ class SalesReportAPIView(APIView):
         })
 
 class InventoryReportAPIView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsStoreMember]
 
     def get(self, request):
         low_stock_only = request.query_params.get('low_stock') == 'true'
-        
+
         query = Product.objects.all()
         if low_stock_only:
             query = query.filter(stock_qty__lt=5) # Assuming 5 is low stock threshold
@@ -146,7 +147,7 @@ class InventoryReportAPIView(APIView):
         for p in query:
             cost_val = float(p.cost_price) * p.stock_qty
             sales_val = float(p.selling_price) * p.stock_qty
-            
+
             total_cost_value += cost_val
             total_sales_value += sales_val
 
@@ -169,7 +170,7 @@ class InventoryReportAPIView(APIView):
         })
 
 class ProfitReportAPIView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsStoreMember]
 
     def get(self, request):
         start_date_str = request.query_params.get('start_date')
@@ -179,7 +180,7 @@ class ProfitReportAPIView(APIView):
         end_date_limit = (datetime.strptime(end_date_str, "%Y-%m-%d") + timedelta(days=1)) if end_date_str else datetime.utcnow() + timedelta(days=1)
 
         invoices = Invoice.objects.filter(created_at__gte=start_date, created_at__lt=end_date_limit)
-        
+
         # Pre-fetch products to map IDs to Cost Price
         products = {str(p.id): float(p.cost_price) for p in Product.objects.all()}
 
@@ -190,17 +191,17 @@ class ProfitReportAPIView(APIView):
         daily_profit = defaultdict(lambda: {"sales": 0, "cost": 0, "profit": 0})
 
         for inv in invoices:
-            inv_sales = float(inv.subtotal) # Use subtotal (pre-tax) for revenue comparison? Or Total? 
+            inv_sales = float(inv.subtotal) # Use subtotal (pre-tax) for revenue comparison? Or Total?
             # Usually Gross Profit = Net Sales (excl tax) - COGS.
-            # Total Revenue usually includes Tax, but Tax is not our money. 
+            # Total Revenue usually includes Tax, but Tax is not our money.
             # Let's use Subtotal (Net Sales).
-            
+
             inv_cost = 0
             for item in inv.items:
                 # Fallback to 0 if product deleted or not found
                 p_cost = products.get(item.product_id, 0)
                 inv_cost += p_cost * item.qty
-            
+
             inv_profit = inv_sales - inv_cost
 
             total_sales += inv_sales
