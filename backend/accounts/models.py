@@ -1,7 +1,27 @@
 from datetime import datetime
+from django.db import models
 from mongoengine import BooleanField, DateTimeField, Document, StringField
 
 STORE_ROLE_CHOICES = ("OWNER", "MANAGER", "CASHIER")
+
+
+class SuperAdminBootstrapState(models.Model):
+    """Singleton relational marker locking one-time Super Admin bootstrap after completion."""
+
+    singleton_key = models.CharField(
+        max_length=50, unique=True, default="superadmin_bootstrap"
+    )
+    completed = models.BooleanField(default=True)
+    bootstrapped_user_id = models.IntegerField()
+    bootstrapped_username = models.CharField(max_length=150)
+    method = models.CharField(max_length=32, default="API")
+    completed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "accounts_superadmin_bootstrap"
+
+    def __str__(self):
+        return f"SuperAdminBootstrapState(completed={self.completed}, user={self.bootstrapped_username})"
 
 
 class UserProfile(Document):

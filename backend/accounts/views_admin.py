@@ -13,9 +13,54 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.audit_models import PlatformAuditLog
 from accounts.permissions import IsPlatformSuperAdmin
+from accounts.services.admin_bootstrap import (
+    BootstrapAuthError,
+    BootstrapDisabledError,
+    BootstrapValidationError,
+    bootstrap_initial_superadmin,
+)
 from config.audit_logger import record_platform_audit
 
 User = get_user_model()
+
+
+class AdminBootstrapAPIView(APIView):
+    """Protected one-time endpoint to provision the initial Super Admin without Render Shell."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        data = request.data if isinstance(request.data, dict) else {}
+        provided_secret = (
+            request.META.get("HTTP_X_BOOTSTRAP_SECRET")
+            or data.get("bootstrap_secret")
+            or ""
+        )
+
+        try:
+            user_info = bootstrap_initial_superadmin(
+                provided_secret=provided_secret,
+                username=data.get("username"),
+                email=data.get("email"),
+                password=data.get("password"),
+                method="API",
+                request=request,
+            )
+        except BootstrapDisabledError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
+        except BootstrapAuthError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
+        except BootstrapValidationError as exc:
+            return Response(exc.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(
+            {
+                "detail": "Initial Super Admin account created. Bootstrap is now permanently disabled.",
+                "user": user_info,
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class AdminLoginAPIView(APIView):

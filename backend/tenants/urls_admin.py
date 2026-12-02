@@ -3,6 +3,7 @@ from django.urls import path
 from accounts.views_admin import (
     AdminAuditLogExportAPIView,
     AdminAuditLogListAPIView,
+    AdminBootstrapAPIView,
     AdminLoginAPIView,
     AdminMeAPIView,
     AdminTokenRefreshAPIView,
@@ -23,6 +24,7 @@ from tenants.views_admin import (
 
 urlpatterns = [
     # Auth (ADM-M1)
+    path("auth/bootstrap/", AdminBootstrapAPIView.as_view(), name="admin_bootstrap"),
     path("auth/login/", AdminLoginAPIView.as_view(), name="admin_login"),
     path("auth/refresh/", AdminTokenRefreshAPIView.as_view(), name="admin_token_refresh"),
     path("auth/me/", AdminMeAPIView.as_view(), name="admin_me"),
