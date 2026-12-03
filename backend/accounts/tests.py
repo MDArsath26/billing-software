@@ -230,3 +230,95 @@ class SuperAdminBootstrapTests(APITestCase):
         for path in ("/api/auth/register/", "/api/auth/signup/", "/api/admin/auth/register/"):
             resp = self.client.post(path, {}, format="json")
             self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+
+    @patch("accounts.views_admin.record_platform_audit")
+    @patch("accounts.services.admin_bootstrap.record_platform_audit")
+    def test_bootstrap_strips_env_whitespace_and_supports_empty_post_body(
+        self, mock_boot_audit, mock_login_audit
+    ):
+        env_vars = {
+            "SUPERADMIN_BOOTSTRAP_SECRET": f"  {STRONG_BOOTSTRAP_SECRET}  ",
+            "SUPERADMIN_USERNAME": "  env_trimmed_admin  ",
+            "SUPERADMIN_EMAIL": "  Trimmed@Company.com  ",
+            "SUPERADMIN_PASSWORD": "  TrimmedPass!987  ",
+        }
+        with patch.dict(os.environ, env_vars):
+            resp = self.client.post(
+                "/api/admin/auth/bootstrap/",
+                {},
+                HTTP_X_BOOTSTRAP_SECRET=STRONG_BOOTSTRAP_SECRET,
+                format="json",
+            )
+            self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+            self.assertEqual(resp.data["user"]["username"], "env_trimmed_admin")
+            self.assertEqual(resp.data["user"]["email"], "trimmed@company.com")
+
+        # Wrong password -> 401
+        bad_login = self.client.post(
+            "/api/admin/auth/login/",
+            {"username": "env_trimmed_admin", "password": "WrongPassword!987"},
+            format="json",
+        )
+        self.assertEqual(bad_login.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        # Missing fields -> 400
+        missing_login = self.client.post(
+            "/api/admin/auth/login/",
+            {"username": "env_trimmed_admin"},
+            format="json",
+        )
+        self.assertEqual(missing_login.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Non-dict JSON body -> clean 400 (not 500)
+        list_login = self.client.post(
+            "/api/admin/auth/login/",
+            [],
+            format="json",
+        )
+        self.assertEqual(list_login.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Login with stripped password via "identifier" field -> 200 and protected endpoint access
+        ok_login = self.client.post(
+            "/api/admin/auth/login/",
+            {"identifier": "trimmed@company.com", "password": "TrimmedPass!987"},
+            format="json",
+        )
+        self.assertEqual(ok_login.status_code, status.HTTP_200_OK)
+        token = ok_login.data["access"]
+
+        # Protected Super Admin endpoints accept bootstrapped admin token
+        with patch("tenants.views_admin.SubscriptionPlan") as mock_plan_cls, patch(
+            "tenants.views_admin.Store"
+        ) as mock_store_cls:
+            mock_plan_cls.objects.order_by.return_value = []
+            mock_store_cls._get_collection.return_value.aggregate.return_value = []
+            plans_resp = self.client.get(
+                "/api/admin/plans/",
+                HTTP_AUTHORIZATION=f"Bearer {token}",
+            )
+            self.assertEqual(plans_resp.status_code, status.HTTP_200_OK)
+
+        # Non-super-admin user token is rejected on Super Admin endpoints
+        shop_user = User.objects.create_user(
+            username="shop_only", email="shop_only@company.com", password="ShopPass!987"
+        )
+        from rest_framework_simplejwt.tokens import RefreshToken
+
+        shop_token = str(RefreshToken.for_user(shop_user).access_token)
+        denied_resp = self.client.get(
+            "/api/admin/plans/",
+            HTTP_AUTHORIZATION=f"Bearer {shop_token}",
+        )
+        self.assertEqual(denied_resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_settings_normalize_host_strips_scheme_and_path(self):
+        from config.settings import _normalize_host
+
+        self.assertEqual(
+            _normalize_host("https://billing-software-2oxc.onrender.com/"),
+            "billing-software-2oxc.onrender.com",
+        )
+        self.assertEqual(
+            _normalize_host("  http://localhost:8000/api  "),
+            "localhost:8000",
+        )

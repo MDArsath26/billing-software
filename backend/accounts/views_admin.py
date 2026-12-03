@@ -2,6 +2,7 @@ import csv
 from datetime import datetime, timedelta
 from io import StringIO
 
+from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.http import StreamingHttpResponse
 from rest_framework import status
@@ -70,8 +71,12 @@ class AdminLoginAPIView(APIView):
     authentication_classes = []
 
     def post(self, request):
-        identifier = (request.data.get("username") or request.data.get("email") or "").strip()
-        password = request.data.get("password") or ""
+        data = request.data if isinstance(request.data, dict) else {}
+        identifier = (
+            data.get("username") or data.get("email") or data.get("identifier") or ""
+        ).strip()
+        raw_password = data.get("password")
+        password = raw_password if isinstance(raw_password, str) else ""
 
         if not identifier or not password:
             return Response(
@@ -117,14 +122,15 @@ class AdminLoginAPIView(APIView):
         access["username"] = user.username
         access["email"] = user.email
 
-        record_platform_audit(
-            action="SUPER_ADMIN_LOGIN_SUCCESS",
-            entity_type="AdminSession",
-            entity_id=str(user.id),
-            after={"username": user.username, "email": user.email},
-            actor=user,
-            request=request,
-        )
+        if getattr(settings, "MONGO_URI", None):
+            record_platform_audit(
+                action="SUPER_ADMIN_LOGIN_SUCCESS",
+                entity_type="AdminSession",
+                entity_id=str(user.id),
+                after={"username": user.username, "email": user.email},
+                actor=user,
+                request=request,
+            )
 
         return Response(
             {

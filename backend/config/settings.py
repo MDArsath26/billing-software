@@ -41,10 +41,24 @@ if not DEBUG and SECRET_KEY in (
     raise RuntimeError("A strong SECRET_KEY environment variable is required when DEBUG=False.")
 
 # ------------------------
-# Allowed hosts (env-based)
+# Allowed hosts (env-based + Render auto-hostname)
 # ------------------------
-ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "").split(",")
-ALLOWED_HOSTS = [h.strip() for h in ALLOWED_HOSTS if h.strip()]
+def _normalize_host(raw: str) -> str:
+    h = raw.strip()
+    if "://" in h:
+        h = h.split("://", 1)[1]
+    h = h.split("/", 1)[0]
+    return h.strip()
+
+
+ALLOWED_HOSTS = [
+    _normalize_host(h)
+    for h in os.getenv("ALLOWED_HOSTS", "").split(",")
+    if _normalize_host(h)
+]
+_render_hostname = _normalize_host(os.getenv("RENDER_EXTERNAL_HOSTNAME", ""))
+if _render_hostname and _render_hostname not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(_render_hostname)
 
 # ------------------------
 # MongoDB connection (MongoEngine)
@@ -54,7 +68,7 @@ MONGO_ENV = os.getenv("MONGO_ENV", "local")  # local | atlas
 if MONGO_ENV == "atlas":
     MONGO_URI = os.getenv("MONGO_ATLAS_URI")
 else:
-    MONGO_URI = os.getenv("MONGO_LOCAL_URI")
+    MONGO_URI = os.getenv("MONGO_LOCAL_URI") or os.getenv("MONGO_ATLAS_URI")
 
 if MONGO_URI:
     connect(host=MONGO_URI, alias="default")
@@ -189,8 +203,12 @@ REST_FRAMEWORK = {
 CORS_ALLOWED_ORIGINS = os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
 CSRF_TRUSTED_ORIGINS = os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",")
 
-CORS_ALLOWED_ORIGINS = [o.strip() for o in CORS_ALLOWED_ORIGINS if o.strip()]
-CSRF_TRUSTED_ORIGINS = [o.strip() for o in CSRF_TRUSTED_ORIGINS if o.strip()]
+CORS_ALLOWED_ORIGINS = [
+    o.strip().rstrip("/") for o in CORS_ALLOWED_ORIGINS if o.strip()
+]
+CSRF_TRUSTED_ORIGINS = [
+    o.strip().rstrip("/") for o in CSRF_TRUSTED_ORIGINS if o.strip()
+]
 
 CORS_ALLOW_CREDENTIALS = True
 

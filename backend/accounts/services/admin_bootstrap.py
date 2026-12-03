@@ -88,9 +88,19 @@ def bootstrap_initial_superadmin(
 
     validate_bootstrap_secret(provided_secret)
 
-    resolved_username = (username if username is not None else os.getenv("SUPERADMIN_USERNAME") or "").strip()
-    resolved_email = (email if email is not None else os.getenv("SUPERADMIN_EMAIL") or "").strip().lower()
-    resolved_password = password if password is not None else (os.getenv("SUPERADMIN_PASSWORD") or "")
+    env_username = (os.getenv("SUPERADMIN_USERNAME") or "").strip()
+    env_email = (os.getenv("SUPERADMIN_EMAIL") or "").strip().lower()
+    env_password = (os.getenv("SUPERADMIN_PASSWORD") or "").strip()
+
+    resolved_username = (
+        username.strip() if isinstance(username, str) and username.strip() else env_username
+    )
+    resolved_email = (
+        email.strip().lower() if isinstance(email, str) and email.strip() else env_email
+    )
+    resolved_password = (
+        password if isinstance(password, str) and password.strip() else env_password
+    )
 
     errors = {}
     if not resolved_username:
