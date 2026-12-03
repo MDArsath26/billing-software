@@ -3,12 +3,16 @@ from io import StringIO
 from unittest.mock import patch
 
 import jwt
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
+from django.test import override_settings
 from rest_framework import status
+from rest_framework.renderers import JSONRenderer
 from rest_framework.test import APIClient, APITestCase
 
 from accounts.models import SuperAdminBootstrapState
+from accounts.views_admin import AdminMeAPIView
 
 User = get_user_model()
 
@@ -322,3 +326,32 @@ class SuperAdminBootstrapTests(APITestCase):
             _normalize_host("  http://localhost:8000/api  "),
             "localhost:8000",
         )
+
+    def test_admin_me_with_accept_html_returns_401_json_in_production(self):
+        prod_rf = {
+            **settings.REST_FRAMEWORK,
+            "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+        }
+        with (
+            override_settings(DEBUG=False, REST_FRAMEWORK=prod_rf),
+            patch.object(AdminMeAPIView, "renderer_classes", [JSONRenderer]),
+        ):
+            # Browser Accept header includes */* -> returns 401 JSON (never 500)
+            resp = self.client.get(
+                "/api/admin/auth/me/",
+                HTTP_ACCEPT="text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            )
+            self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
+            self.assertEqual(resp["Content-Type"], "application/json")
+            self.assertEqual(
+                resp.json(),
+                {"detail": "Authentication credentials were not provided."},
+            )
+
+            # Strict text/html without */* -> returns clean 406 JSON (never 500)
+            strict_resp = self.client.get(
+                "/api/admin/auth/me/",
+                HTTP_ACCEPT="text/html",
+            )
+            self.assertEqual(strict_resp.status_code, status.HTTP_406_NOT_ACCEPTABLE)
+            self.assertEqual(strict_resp["Content-Type"], "application/json")
