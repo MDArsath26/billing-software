@@ -1,6 +1,10 @@
 import logging
 from typing import Any, Dict, Optional
 
+from mongoengine.connection import ConnectionFailure
+from mongoengine.errors import OperationError
+from pymongo.errors import PyMongoError
+
 from accounts.audit_models import PlatformAuditLog
 
 logger = logging.getLogger(__name__)
@@ -65,6 +69,6 @@ def record_platform_audit(
         )
         log.save()
         return log
-    except Exception as exc:
-        logger.warning("Failed to record platform audit log (%s): %s", action, exc)
+    except (PyMongoError, OperationError, ConnectionFailure, OSError, TimeoutError) as exc:
+        logger.exception("Failed to record platform audit log (%s): %s", action, exc)
         return None

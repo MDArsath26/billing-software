@@ -7,12 +7,15 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import override_settings
+from mongoengine.errors import ValidationError as MongoValidationError
+from pymongo.errors import ServerSelectionTimeoutError
 from rest_framework import status
 from rest_framework.renderers import JSONRenderer
 from rest_framework.test import APIClient, APITestCase
 
 from accounts.models import SuperAdminBootstrapState
 from accounts.views_admin import AdminMeAPIView
+from config.audit_logger import record_platform_audit
 
 User = get_user_model()
 
@@ -355,3 +358,98 @@ class SuperAdminBootstrapTests(APITestCase):
             )
             self.assertEqual(strict_resp.status_code, status.HTTP_406_NOT_ACCEPTABLE)
             self.assertEqual(strict_resp["Content-Type"], "application/json")
+
+    def test_mongo_timeout_settings_configured_below_gunicorn_worker_timeout(self):
+        self.assertLessEqual(settings.MONGO_SERVER_SELECTION_TIMEOUT_MS, 5000)
+        self.assertLessEqual(settings.MONGO_CONNECT_TIMEOUT_MS, 5000)
+        self.assertLessEqual(settings.MONGO_SOCKET_TIMEOUT_MS, 10000)
+
+    def test_record_platform_audit_logs_error_and_returns_none_on_mongodb_failure(self):
+        with (
+            patch(
+                "config.audit_logger.PlatformAuditLog.save",
+                side_effect=ServerSelectionTimeoutError(
+                    "No primary available before timeout"
+                ),
+            ),
+            self.assertLogs("config.audit_logger", level="ERROR") as captured,
+        ):
+            result = record_platform_audit(
+                action="SUPER_ADMIN_BOOTSTRAPPED",
+                entity_type="AdminBootstrap",
+                entity_id="1",
+                after={"username": "rootadmin"},
+            )
+
+        self.assertIsNone(result)
+        log_output = "\n".join(captured.output)
+        self.assertIn("SUPER_ADMIN_BOOTSTRAPPED", log_output)
+        self.assertIn("ServerSelectionTimeoutError", log_output)
+
+    def test_record_platform_audit_does_not_swallow_schema_validation_errors(self):
+        with patch(
+            "config.audit_logger.PlatformAuditLog.save",
+            side_effect=MongoValidationError("invalid field"),
+        ):
+            with self.assertRaises(MongoValidationError):
+                record_platform_audit(
+                    action="SUPER_ADMIN_BOOTSTRAPPED",
+                    entity_type="AdminBootstrap",
+                    entity_id="1",
+                )
+
+    def test_bootstrap_and_login_succeed_when_mongo_audit_logging_times_out(self):
+        env_vars = {
+            "SUPERADMIN_BOOTSTRAP_SECRET": STRONG_BOOTSTRAP_SECRET,
+            "SUPERADMIN_USERNAME": "resilient_admin",
+            "SUPERADMIN_EMAIL": "resilient@company.com",
+            "SUPERADMIN_PASSWORD": "StrongAdminPassword!987",
+        }
+        with (
+            patch.dict(os.environ, env_vars),
+            override_settings(MONGO_URI="mongodb://example.invalid:27017/billing_db"),
+            patch(
+                "config.audit_logger.PlatformAuditLog.save",
+                side_effect=ServerSelectionTimeoutError("waiting for db.client.is_primary"),
+            ),
+            self.assertLogs("config.audit_logger", level="ERROR") as captured,
+        ):
+            resp = self.client.post(
+                "/api/admin/auth/bootstrap/",
+                {},
+                HTTP_X_BOOTSTRAP_SECRET=STRONG_BOOTSTRAP_SECRET,
+                format="json",
+            )
+            self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+            self.assertEqual(resp.data["user"]["username"], "resilient_admin")
+            self.assertTrue(
+                User.objects.filter(username="resilient_admin", is_superuser=True).exists()
+            )
+            self.assertTrue(SuperAdminBootstrapState.objects.filter(completed=True).exists())
+
+            # Bootstrap remains permanently locked afterward
+            dup_resp = self.client.post(
+                "/api/admin/auth/bootstrap/",
+                {},
+                HTTP_X_BOOTSTRAP_SECRET=STRONG_BOOTSTRAP_SECRET,
+                format="json",
+            )
+            self.assertEqual(dup_resp.status_code, status.HTTP_403_FORBIDDEN)
+
+            # Super Admin login also succeeds cleanly when MongoDB audit save fails
+            login_resp = self.client.post(
+                "/api/admin/auth/login/",
+                {"username": "resilient_admin", "password": "StrongAdminPassword!987"},
+                format="json",
+            )
+            self.assertEqual(login_resp.status_code, status.HTTP_200_OK)
+            self.assertEqual(login_resp.data["user"]["role"], "SUPER_ADMIN")
+
+            me_resp = self.client.get(
+                "/api/admin/auth/me/",
+                HTTP_AUTHORIZATION=f"Bearer {login_resp.data['access']}",
+            )
+            self.assertEqual(me_resp.status_code, status.HTTP_200_OK)
+            self.assertEqual(me_resp.data["username"], "resilient_admin")
+
+        self.assertGreaterEqual(len(captured.output), 2)

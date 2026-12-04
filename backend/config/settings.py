@@ -63,15 +63,27 @@ if _render_hostname and _render_hostname not in ALLOWED_HOSTS:
 # ------------------------
 # MongoDB connection (MongoEngine)
 # ------------------------
-MONGO_ENV = os.getenv("MONGO_ENV", "local")  # local | atlas
+MONGO_ENV = (os.getenv("MONGO_ENV", "local") or "local").strip().lower()  # local | atlas
 
 if MONGO_ENV == "atlas":
-    MONGO_URI = os.getenv("MONGO_ATLAS_URI")
+    MONGO_URI = (os.getenv("MONGO_ATLAS_URI") or "").strip()
 else:
-    MONGO_URI = os.getenv("MONGO_LOCAL_URI") or os.getenv("MONGO_ATLAS_URI")
+    MONGO_URI = (os.getenv("MONGO_LOCAL_URI") or os.getenv("MONGO_ATLAS_URI") or "").strip()
+
+MONGO_SERVER_SELECTION_TIMEOUT_MS = int(
+    os.getenv("MONGO_SERVER_SELECTION_TIMEOUT_MS", "5000")
+)
+MONGO_CONNECT_TIMEOUT_MS = int(os.getenv("MONGO_CONNECT_TIMEOUT_MS", "5000"))
+MONGO_SOCKET_TIMEOUT_MS = int(os.getenv("MONGO_SOCKET_TIMEOUT_MS", "10000"))
 
 if MONGO_URI:
-    connect(host=MONGO_URI, alias="default")
+    connect(
+        host=MONGO_URI,
+        alias="default",
+        serverSelectionTimeoutMS=MONGO_SERVER_SELECTION_TIMEOUT_MS,
+        connectTimeoutMS=MONGO_CONNECT_TIMEOUT_MS,
+        socketTimeoutMS=MONGO_SOCKET_TIMEOUT_MS,
+    )
 else:
     print("❗ No MongoDB URI found. Set MONGO_LOCAL_URI or MONGO_ATLAS_URI in env.")
 
