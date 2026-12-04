@@ -39,11 +39,11 @@ Create bills faster, keep product stock organised and understand how your shop i
 
 **Supporting paragraph:** Create customer bills, manage products and track inventory from one simple billing workspace—designed for clothing, textile and retail businesses.
 
-**Primary CTA:** Get Started
+**Primary CTA:** Start Free Trial
 
 **Secondary CTA:** Explore Features
 
-**Trust note:** Start with the Free plan. No card details required for the 14-day premium trial.
+**Trust note:** Create your account, set up your shop and start a 14-day Premium trial. No card required. A Free plan remains available after the trial.
 
 **Hero visual direction:** A polished, believable product dashboard mockup showing a billing/POS screen, today's sales summary, low-stock indicators and recent invoices. Use illustrative sample data only; do not imply that the figures are real customer results.
 
@@ -61,7 +61,9 @@ Use a clean sticky navigation bar.
 | How It Works | `/#how-it-works` |
 | Pricing | `/#pricing` |
 | Login | Existing `/login` route |
-| Get Started | Registration/onboarding route only if that route is implemented; otherwise direct to the existing approved sign-up flow |
+| Register | Public self-service registration route |
+| Start Free Trial | Public self-service registration/onboarding route |
+| Login | Existing `/login` route |
 
 On mobile, use an accessible menu button and close the menu after navigation. Do not break the existing login route.
 
@@ -92,7 +94,7 @@ A compact retail-benefits strip and a short FAQ can sit within these sections wi
 **Description:** From the first bill of the day to the final stock check, manage your everyday shop operations in one organised place.
 
 **Buttons:**
-- Primary: Get Started
+- Primary: Start Free Trial
 - Secondary: See How It Works
 
 **Supporting microcopy:** Start free. Upgrade when your business needs more.
@@ -199,16 +201,19 @@ Use connected nodes, a moving progress indicator or a simple animated line. The 
 
 **Description:** A straightforward setup flow helps you move from shop details to everyday billing.
 
-### Step 01 — Set up your shop
-Add your shop information and configure the billing preferences that apply to your business.
+### Step 01 — Create your account
+Register using email + password, phone + password, or Google sign-in. Verify the chosen contact method before enabling account recovery and sensitive account actions.
 
-### Step 02 — Add your products
+### Step 02 — Set up your shop
+Complete the shop details form, including shop name, business type, contact details, address and optional GST configuration. Reuse the same canonical shop fields/validation used by the platform's tenant model.
+
+### Step 03 — Add your products
 Create product records, organise categories and enter the details needed for billing and stock tracking.
 
-### Step 03 — Create your first bill
+### Step 04 — Create your first bill
 Open the billing screen, add products and quantities, and generate an invoice for your customer.
 
-### Step 04 — Keep track of your shop
+### Step 05 — Keep track of your shop
 Review sales, invoices and inventory information from your dashboard and reports.
 
 **Closing line:** Your everyday shop operations, brought into one organised workflow.
@@ -271,7 +276,7 @@ Annual pricing should be calculated as 10 months of the monthly price, billed an
 - Use the same currency format consistently: ₹199, ₹499, ₹899.
 
 ### Trial and subscription policy note
-A 14-day premium trial is available without requiring card details. Trial availability and upgrade behaviour must match the implemented subscription flow. Do not promise a refund or cancellation workflow beyond the approved policy and implemented billing experience.
+A 14-day Premium trial starts automatically once a new user completes shop setup successfully. No card/payment method is required and no automatic charge occurs at trial expiry. At expiry, the shop automatically transitions to the applicable Free experience while retaining business data. The live trial lifecycle must match `BUSINESS_POLICIES.md` and `PUBLIC_SELF_SERVICE_ONBOARDING_PLAN.md`. Do not promise a refund or cancellation workflow beyond the approved policy and implemented billing experience.
 
 ---
 
@@ -283,7 +288,7 @@ A 14-day premium trial is available without requiring card details. Trial availa
 
 **Description:** Bring billing, products, inventory and sales records into one workspace built for everyday retail.
 
-**Primary CTA:** Get Started
+**Primary CTA:** Start Free Trial
 
 **Secondary CTA:** Login
 
@@ -310,11 +315,14 @@ GST is optional. The shop can use the billing configuration that applies to its 
 ### Is there a Free plan?
 Yes. A Free plan is part of the proposed plan lineup.
 
-### Is a card required for the premium trial?
-No card details are required for the 14-day premium trial.
+### Is a card required for the Premium trial?
+No card details are required for the 14-day Premium trial.
 
 ### Can I upgrade later?
 The plan structure is designed to let a shop move to a higher plan as its requirements grow. The live upgrade flow must be verified before launch.
+
+### How do I create an account?
+Use Register or Start Free Trial and choose email + password, phone + password, or Google sign-in. Complete the shop setup form; the platform creates the shop and starts the trial automatically.
 
 ### How do I access my account?
 Use the Login link in the navigation to open the existing `/login` route.
@@ -338,7 +346,8 @@ Simple billing and shop management for clothing, textile and retail businesses.
 
 **Account**
 - Login
-- Get Started (only when the registration/onboarding route is available)
+- Register
+- Start Free Trial
 
 **Legal**
 - Privacy Policy (link only when the policy page exists)
@@ -472,7 +481,7 @@ The supplied HTML uses GSAP, ScrollTrigger and Lenis, alongside custom CSS/JavaS
 - Existing login page must remain available at `/login`.
 - Preserve the existing Super Admin login route and Shop Owner authentication behaviour.
 - Do not change backend authentication, API configuration, tenant isolation or role permissions as part of landing-page work.
-- CTA destinations must use real routes already implemented. If a registration/onboarding route is not ready, use the existing approved entry point rather than creating a dead link.
+- Register and Start Free Trial must use the same public self-service onboarding route (recommended `/register`, pending route audit); never create dead links. Login remains `/login`.
 - Keep the landing page separate from authenticated portal layouts.
 
 ---
@@ -508,3 +517,17 @@ The supplied HTML uses GSAP, ScrollTrigger and Lenis, alongside custom CSS/JavaS
 - [ ] Keyboard navigation and focus states are usable.
 - [ ] SEO metadata is present.
 - [ ] Production build passes.
+
+
+## 19. Approved self-service registration update
+
+- Header actions: Login, Register, Start Free Trial.
+- Register and Start Free Trial enter the same self-service onboarding journey; recommended route is `/register`, subject to route audit during implementation.
+- Login remains the existing `/login` route.
+- Registration methods: email + password, phone + password, and Google sign-in.
+- After authentication, collect shop details and automatically provision the Store/Tenant and OWNER membership in the existing tenant model.
+- Automatically activate one 14-day Premium trial after successful shop provisioning. No card and no automatic charge; trial expiry returns to Free while preserving data.
+- The created shop must appear in the existing Super Admin → Shops directory. Do not create a parallel shop listing.
+- Super Admin manual Create New Shop is retired; shop monitoring and lifecycle management remain.
+- Detailed security, idempotency, recovery and acceptance requirements: `dev_docs/PUBLIC_SELF_SERVICE_ONBOARDING_PLAN.md`.
+- All new product features must follow `dev_docs/AUTOPILOT_FIRST_PRODUCT_PRINCIPLES.md`.

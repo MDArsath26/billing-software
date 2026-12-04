@@ -109,4 +109,4 @@ The Shop Owner portal is the daily operating workspace for owners and authorized
 55 tasks across OWN-M1–OWN-M15; baseline effort 66h 30m. Split each module into UI, API, schema/migration, permissions and automated-test tasks before execution.
 
 ## Key dependencies
-Tenant foundation and RBAC precede shop staff and business workflows. Product variants precede variant-aware POS. Stock ledger and idempotent checkout precede pilot sales. GST and invoice numbering require explicit test cases before public launch.
+Tenant foundation, RBAC and the public self-service registration/provisioning workflow precede real shop onboarding. All routine first-run steps should be automated or guided in-product; support/admin intervention is exception-only. Product variants precede variant-aware POS. Stock ledger and idempotent checkout precede pilot sales. GST and invoice numbering require explicit test cases before public launch.

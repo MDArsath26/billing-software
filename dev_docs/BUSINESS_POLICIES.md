@@ -25,9 +25,11 @@ The following are proposed future monthly price points and remain subject to fin
 - Plan names, feature matrix, usage limits and final pricing must be configurable by Super Admin; do not hard-code entitlements in the Shop Owner UI or API.
 
 ## 3. Premium trial
-- Future paid plans may offer a 14-day premium trial.
+- A new self-service shop receives a 14-day Premium trial automatically after successful shop setup and provisioning.
 - No card/payment method is required to start the trial.
+- Trial activation is idempotent: retries must not create duplicate shops, memberships or extend/restart the trial period.
 - Trial expiry does not trigger an automatic charge.
+- Trial expiry and fallback to the applicable Free experience are automated; the owner is notified before and at expiry.
 - At expiry, the account returns to the applicable Free experience; business data is retained.
 
 ## 4. Subscription purchase, refund and cancellation
@@ -53,10 +55,12 @@ The following are proposed future monthly price points and remain subject to fin
 - Preserve invoice snapshots and financial records; edits to products must not rewrite historical invoice values.
 
 ## 7. Roles and responsibility
-- **Super Admin:** manages platform configuration, shops, plan definitions, feature entitlements, account status, support and platform-level audit.
+- **Super Admin:** manages platform configuration, monitors and manages shops, plan definitions, feature entitlements, account status, support and platform-level audit. Routine shop creation is self-service; the Super Admin UI must not expose a manual Create New Shop action.
 - **Shop Owner:** controls their shop profile, staff access, products, inventory, customers, invoices and shop settings.
 - **Manager/Cashier:** access is role- and permission-limited; do not grant platform administration rights.
 - Every business-data query and mutation must be scoped to the authenticated tenant/shop.
+
+- **Public self-service registration:** users create their own account using email + password, phone + password, or Google sign-in, then complete shop setup. The backend creates the Store/Tenant and OWNER membership automatically in the existing tenant data model. All signup-created shops appear in the existing Super Admin Shops list.
 
 ## 8. Security, privacy and data handling
 - Enforce tenant isolation on the server, not only in the frontend.
