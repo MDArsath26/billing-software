@@ -68,6 +68,9 @@ class TenantScopingMiddleware:
         "/admin/",
         "/api/auth/login/",
         "/api/auth/refresh/",
+        "/api/auth/me/",
+        "/api/auth/forgot-password/",
+        "/api/auth/reset-password/",
         "/api/auth/change-password/",
     )
     BLOCKED_STORE_STATUSES = {"SUSPENDED", "PENDING_DELETION", "DELETED"}

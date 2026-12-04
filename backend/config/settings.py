@@ -1,3 +1,4 @@
+import importlib.util
 import os
 import dj_database_url
 from pathlib import Path
@@ -277,6 +278,68 @@ EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD")
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "noreply@example.com")
 ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", EMAIL_HOST_USER or "admin@example.com")
+SMS_DELIVERY_PROVIDER = os.getenv("SMS_DELIVERY_PROVIDER") or None
+
+# ------------------------
+# Cache & Shared Rate Limiting
+# ------------------------
+REDIS_URL = (os.getenv("REDIS_URL") or "").strip()
+CACHE_BACKEND_MODE = (os.getenv("CACHE_BACKEND_MODE") or "").strip().lower()
+DJANGO_DB_CACHE_TABLE = (os.getenv("DJANGO_DB_CACHE_TABLE") or "django_shared_cache").strip()
+
+if REDIS_URL:
+    if not importlib.util.find_spec("redis"):
+        raise RuntimeError(
+            "REDIS_URL is configured but the 'redis' package is not installed."
+        )
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": REDIS_URL,
+        }
+    }
+    SHARED_RATE_LIMIT_BACKEND = "redis"
+elif CACHE_BACKEND_MODE == "locmem":
+    if not DEBUG:
+        raise RuntimeError(
+            "CACHE_BACKEND_MODE=locmem cannot be used as a shared cache when DEBUG=False."
+        )
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "billing-local-dev",
+        }
+    }
+    SHARED_RATE_LIMIT_BACKEND = "locmem"
+elif (
+    not DEBUG
+    or CACHE_BACKEND_MODE == "database"
+    or os.getenv("USE_DB_CACHE", "").strip().lower() == "true"
+):
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+            "LOCATION": DJANGO_DB_CACHE_TABLE,
+        }
+    }
+    SHARED_RATE_LIMIT_BACKEND = "database"
+else:
+    # Single-process fallback strictly for local development (DEBUG=True).
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "billing-local-dev",
+        }
+    }
+    SHARED_RATE_LIMIT_BACKEND = "locmem"
+
+IS_SHARED_CACHE = SHARED_RATE_LIMIT_BACKEND in ("redis", "database")
+
+# Trusted reverse-proxy hop count for client IP extraction (1 behind Render edge proxy)
+TRUSTED_PROXY_COUNT = int(
+    os.getenv("TRUSTED_PROXY_COUNT", "1" if os.getenv("RENDER") else "0")
+)
+TRUSTED_PROXY_HEADER = (os.getenv("TRUSTED_PROXY_HEADER") or "").strip()
 
 # If you want strict mode like your reference, uncomment:
 # if EMAIL_BACKEND != "django.core.mail.backends.console.EmailBackend":

@@ -60,7 +60,7 @@ const Sidebar = ({ isSidebarOpen, setIsSidebarOpen }) => {
           {/* Dashboard Accordion Section */}
           <div className="nav-section">
             <button 
-              className={`nav-accordion-btn ${location.pathname === '/' ? 'active' : ''}`}
+              className={`nav-accordion-btn ${location.pathname === '/dashboard' ? 'active' : ''}`}
               onClick={() => setIsDashboardOpen(!isDashboardOpen)}
             >
               <div className="icon-wrapper blue-bg">
@@ -75,7 +75,7 @@ const Sidebar = ({ isSidebarOpen, setIsSidebarOpen }) => {
 
             {isDashboardOpen && (
               <div className="accordion-content">
-                <Link to="/" className="sub-link active-sub">Dashboard Light</Link>
+                <Link to="/dashboard" className="sub-link active-sub">Dashboard Light</Link>
                 <span className="sub-link">Dashboard Dark</span>
                 <span className="sub-link">My Wallet</span>
               </div>

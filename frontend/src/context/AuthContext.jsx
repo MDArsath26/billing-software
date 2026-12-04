@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
-import api from "../services/api";
+import api, { clearShopAuthTokens } from "../services/api";
 
 const AuthContext = createContext();
 
@@ -12,12 +12,24 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     const checkAuth = async () => {
       const token = localStorage.getItem("accessToken");
-      if (token) {
-        // Here you might want to fetch user details if available
-        // For now, we just assume the user is authenticated if token exists
-        setUser({ valid: true }); 
+      if (!token) {
+        setLoading(false);
+        return;
       }
-      setLoading(false);
+      try {
+        const response = await api.get("/api/auth/me/", { skipAuthRedirect: true });
+        setUser(response.data);
+      } catch (error) {
+        const statusCode = error?.response?.status;
+        if (statusCode === 401 || statusCode === 403) {
+          clearShopAuthTokens();
+        }
+        // Never leave protected routes open when hydration fails, while keeping
+        // tokens intact across transient network outages or 5xx cold starts.
+        setUser(null);
+      } finally {
+        setLoading(false);
+      }
     };
     checkAuth();
   }, []);
@@ -28,10 +40,10 @@ export const AuthProvider = ({ children }) => {
         username,
         password,
       });
-      const { access, refresh } = response.data;
+      const { access, refresh, user: userData } = response.data;
       localStorage.setItem("accessToken", access);
       localStorage.setItem("refreshToken", refresh);
-      setUser({ username }); // Set minimal user info
+      setUser(userData || { username });
       return true;
     } catch (error) {
       console.error("Login failed:", error);
@@ -40,8 +52,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = () => {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("refreshToken");
+    clearShopAuthTokens();
     setUser(null);
   };
 
@@ -49,7 +60,7 @@ export const AuthProvider = ({ children }) => {
     user,
     login,
     logout,
-    loading
+    loading,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

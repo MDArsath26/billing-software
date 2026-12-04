@@ -2,6 +2,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-d
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import Layout from "./components/Layout/Layout";
 import Login from "./pages/Login/Login";
+import LandingPage from "./pages/Landing/LandingPage";
 import "./App.css";
 
 // Protected Route Component
@@ -61,38 +62,43 @@ function App() {
             <Route path="settings" element={<PlatformSettings />} />
           </Route>
 
+          {/* Public Landing Page */}
+          <Route path="/" element={<LandingPage />} />
+
           {/* Store Owner / POS Routes */}
           <Route path="/login" element={<Login />} />
-          
-          <Route path="/" element={
-            <ProtectedRoute>
-              <Layout />
-            </ProtectedRoute>
-          }>
-            <Route index element={<Dashboard />} />
-            
+
+          <Route
+            element={
+              <ProtectedRoute>
+                <Layout />
+              </ProtectedRoute>
+            }
+          >
+            <Route path="/dashboard" element={<Dashboard />} />
+
             {/* Product Routes */}
-            <Route path="products" element={<ProductList />} />
-            <Route path="products/new" element={<ProductForm />} />
-            <Route path="products/:id" element={<ProductForm />} />
+            <Route path="/products" element={<ProductList />} />
+            <Route path="/products/new" element={<ProductForm />} />
+            <Route path="/products/:id" element={<ProductForm />} />
 
             {/* Customer Routes */}
-            <Route path="customers" element={<CustomerList />} />
+            <Route path="/customers" element={<CustomerList />} />
 
             {/* Sales Routes */}
-            <Route path="sales" element={<InvoiceList />} />
-            <Route path="sales/new" element={<InvoiceForm />} />
-            <Route path="sales/:id" element={<InvoiceForm />} />
+            <Route path="/sales" element={<InvoiceList />} />
+            <Route path="/sales/new" element={<InvoiceForm />} />
+            <Route path="/sales/:id" element={<InvoiceForm />} />
 
             {/* Reports */}
-            <Route path="reports" element={<Reports />} />
+            <Route path="/reports" element={<Reports />} />
 
             {/* Settings */}
-            <Route path="settings" element={<Settings />} />
-
-            {/* Catch all for unknown routes */}
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="/settings" element={<Settings />} />
           </Route>
+
+          {/* Catch all for unknown routes */}
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AuthProvider>
     </Router>
