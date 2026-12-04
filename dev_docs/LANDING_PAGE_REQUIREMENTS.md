@@ -4,7 +4,7 @@
 
 Create a premium, public-facing SaaS landing page for the Billing Software platform. The page is the first impression for prospective retail tenants/shop owners and must clearly explain the product, its value, available features, and pricing before they sign in or start using the platform.
 
-This document records the currently discussed scope only. It does not authorize frontend implementation or changes to existing application routes.
+This document records the approved product direction for planning. It does not by itself authorize implementation; implementation must follow the approved onboarding specification and task plan.
 
 ## 2. Audience
 
@@ -27,7 +27,7 @@ Expected content and UI:
 - A polished, animated billing/dashboard product preview or mockup.
 - Clear navigation to the page sections, Login, and Get Started.
 
-The exact headline, supporting copy, CTA labels, and CTA destinations remain to be finalized.
+The exact headline and supporting copy remain subject to copy review. Header actions are Login, Register and Start Free Trial. Register and Start Free Trial lead to the public self-service onboarding flow.
 
 ### Section 2 — Features
 
@@ -50,7 +50,7 @@ Present features with a clear visual hierarchy, concise descriptions, and suitab
 
 **Goal:** Make the tenant onboarding and everyday usage journey easy to understand.
 
-Show a simple visual workflow from discovering the product to setting up a shop and using its billing/shop-management features. The precise registration, verification, onboarding, and account-activation steps are still open decisions and must not be invented in the UI.
+Show the confirmed self-service journey: choose Register or Start Free Trial; create/sign in to an account using email + password, phone + password, or Google; complete shop details; automatically create the shop and owner membership; automatically activate the 14-day Premium trial; enter the Shop Owner dashboard. Explain that no card is required.
 
 ### Section 4 — Pricing Plans
 
@@ -85,7 +85,7 @@ The discussed navigation items are:
 - Login
 - Get Started
 
-Login must lead to the existing `/login` route. The Get Started destination is not yet confirmed; do not assume or create a public registration flow until the tenant onboarding decision is finalized.
+Login must lead to the existing `/login` route. Register and Start Free Trial must link to the approved public registration/onboarding route once implemented. Login must continue to use `/login`.
 
 ## 5. Visual design and interaction direction
 
@@ -115,7 +115,7 @@ Avoid excessive animation, clutter, or effects that reduce readability, accessib
 
 1. Final product name, logo, brand colors, typography, and visual identity.
 2. Final hero headline, supporting copy, and CTA wording.
-3. Exact Get Started destination and approved tenant registration/onboarding flow.
+3. Exact route naming and final UI copy for the approved self-service registration/onboarding flow.
 4. Final feature descriptions and which features belong to each plan.
 5. Final plan names, prices, billing intervals, limits, and tax display.
 6. Approved footer links and legal/support content.
@@ -132,7 +132,7 @@ Avoid excessive animation, clutter, or effects that reduce readability, accessib
 - Navigation links move to the correct page sections.
 - Animations and hover states feel smooth, purposeful, and accessible.
 - The page is responsive and remains readable on small screens.
-- The existing login, Super Admin, and Shop Owner portals continue to work unchanged.
+- The existing login, Super Admin and Shop Owner portals continue to work; only the Super Admin manual Create New Shop action is retired after self-service provisioning is verified. The Shops management/list page remains.
 
 ## 9. Scope status
 
