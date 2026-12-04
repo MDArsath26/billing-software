@@ -517,3 +517,17 @@ The supplied HTML uses GSAP, ScrollTrigger and Lenis, alongside custom CSS/JavaS
 - [ ] Keyboard navigation and focus states are usable.
 - [ ] SEO metadata is present.
 - [ ] Production build passes.
+
+
+## 19. Approved self-service registration update
+
+- Header actions: Login, Register, Start Free Trial.
+- Register and Start Free Trial enter the same self-service onboarding journey; recommended route is `/register`, subject to route audit during implementation.
+- Login remains the existing `/login` route.
+- Registration methods: email + password, phone + password, and Google sign-in.
+- After authentication, collect shop details and automatically provision the Store/Tenant and OWNER membership in the existing tenant model.
+- Automatically activate one 14-day Premium trial after successful shop provisioning. No card and no automatic charge; trial expiry returns to Free while preserving data.
+- The created shop must appear in the existing Super Admin → Shops directory. Do not create a parallel shop listing.
+- Super Admin manual Create New Shop is retired; shop monitoring and lifecycle management remain.
+- Detailed security, idempotency, recovery and acceptance requirements: `dev_docs/PUBLIC_SELF_SERVICE_ONBOARDING_PLAN.md`.
+- All new product features must follow `dev_docs/AUTOPILOT_FIRST_PRODUCT_PRINCIPLES.md`.
