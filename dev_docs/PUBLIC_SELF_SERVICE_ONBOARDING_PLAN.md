@@ -42,12 +42,12 @@ Public users must not choose an internal subscription plan or provide an initial
 
 ## 4. Super Admin experience
 
-- Remove the manual **Create New Shop** button, form and manual provisioning entry point from the Super Admin UI.
+- Remove the manual **Create New Shop** button, form and manual shop-provisioning API action after public self-service provisioning is live and verified. Keep list/detail/lifecycle APIs needed for the Shops management page.
 - Keep the existing **Shops** page and all existing shop records.
 - Every shop created through public registration must appear in the same Shops list and use the same Store/Tenant records as existing shops.
 - Retain authorized operations such as search, view details, monitor owner, plan/trial/status, suspend/reactivate and support/audit review.
 - Do not create a separate public-signup shop database, separate listing or alternate tenant model.
-- Existing shop records, memberships and business data must remain untouched during removal of the manual creation UI.
+- Existing shop records, memberships and business data must remain untouched during removal of the manual creation UI/API action.
 
 ## 5. Backend and data consistency
 
@@ -95,7 +95,7 @@ Required for every automated workflow:
 - A user can complete shop setup without Super Admin assistance.
 - Exactly one Store/Tenant, OWNER membership and trial are created for a successful onboarding attempt.
 - Signup-created shops appear in the existing Super Admin Shops page.
-- No manual Create New Shop action remains in the Super Admin UI.
+- No manual Create New Shop action remains in the Super Admin UI or exposed manual provisioning API.
 - Existing shops and all existing data remain intact.
 - Repeated submissions and retries do not create duplicates or restart the trial.
 - Partial failures recover safely and are observable.
@@ -119,7 +119,7 @@ Required for every automated workflow:
 3. Implement secure registration/sign-in and recovery.
 4. Implement idempotent shop provisioning and trial activation.
 5. Integrate the same Store/Tenant data into the existing Shops directory.
-6. Remove only the Super Admin manual Create New Shop UI/API entry point after parity and regression tests are complete.
+6. Remove only the Super Admin manual Create New Shop UI and manual provisioning API entry point after parity and regression tests are complete; retain read/list/detail and lifecycle APIs.
 7. Wire landing-page Register and Start Free Trial CTAs.
 8. Run security, failure-recovery, duplicate-submission, tenant-isolation and end-to-end tests.
 9. Deploy behind a controlled registration feature switch; monitor signup and provisioning failures before broad release.
