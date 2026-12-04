@@ -62,7 +62,7 @@ Build a separate internal platform portal for the SaaS operator. Super Admin is 
 **Acceptance:** settings changes require Super Admin authorization and create audit events.
 
 ## Task estimate
-27 tasks across ADM-M1–ADM-M8; baseline effort 32 hours. Create detailed tickets for UI, API, schema, permissions and tests before implementation.
+The original 27-task / 32-hour baseline must be re-estimated after replacing manual provisioning with shop directory/oversight and adding public self-service dependencies. Create detailed tickets for UI, API, schema, permissions and tests before implementation.
 
 ## Out of scope
 Shop-level POS, product editing, stock operations and invoice creation belong to the Shop Owner portal. Subscription payment processing is a later phase and must not be activated merely because plan-management screens exist.
