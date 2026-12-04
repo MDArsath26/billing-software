@@ -45,10 +45,13 @@ Retailers often manage billing, stock, customer details and business performance
 
 The current dual-database arrangement has cross-database consistency and scaling trade-offs; document and test those boundaries before production expansion.
 
-## 8. Go-to-market direction
+## 8. Self-service onboarding and autopilot model
+Prospective shop owners can register using email + password, phone + password or Google sign-in, complete shop details and receive automatic Store/Tenant provisioning, OWNER membership and a 14-day Premium trial without a card. Every self-registered shop appears in the existing Super Admin Shops directory. Super Admin is an oversight/support surface; routine manual shop creation is removed. See `PUBLIC_SELF_SERVICE_ONBOARDING_PLAN.md`.
+
+## 9. Go-to-market direction
 Start with a small number of local retail pilot shops. Offer assisted setup, migrate product lists where feasible, train owners/cashiers, collect feedback and prioritize reliability before paid acquisition. Track activation, weekly usage, invoice volume, stock accuracy, support burden and retention.
 
-## 9. Success measures
+## 10. Success measures
 - Shops successfully onboarded and issuing invoices.
 - Time from signup to first invoice.
 - Weekly active shops and staff.
@@ -58,7 +61,7 @@ Start with a small number of local retail pilot shops. Offer assisted setup, mig
 - Paid setup conversion and service revenue.
 - Later: free-to-paid conversion, renewal and churn.
 
-## 10. Risks and mitigations
+## 11. Risks and mitigations
 | Risk | Mitigation |
 |---|---|
 | Cross-shop data leakage | Server-side tenant scoping and isolation tests |
@@ -68,5 +71,6 @@ Start with a small number of local retail pilot shops. Offer assisted setup, mig
 | Scope expansion | Phase gates and explicit out-of-scope list |
 | Operational data loss | Automated backups, restore drills and audit trails |
 
-## 11. Scope boundaries
+## 12. Scope boundaries
+New features follow the autopilot-first standard in `AUTOPILOT_FIRST_PRODUCT_PRINCIPLES.md`: automate normal workflows and reserve admin intervention for exceptions. Registration, provisioning and trial activation must be idempotent, observable and recoverable.
 Initial scope is single-shop operations per tenant, cloud billing, inventory, customers, reports and staff roles. Advanced accounting, payroll, marketplace integrations, complex multi-branch stock transfers and subscription payment automation are later-phase candidates, not launch blockers.
