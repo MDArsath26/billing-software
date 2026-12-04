@@ -15,7 +15,8 @@ React/Vite frontend; Django/DRF backend; MongoDB/MongoEngine business documents;
 - Every task must identify API, data model, frontend impact, authorization and acceptance tests.
 - Preserve historical invoice snapshots.
 - Stock changes must be atomic and auditable.
-- Keep launch Free-core/service-revenue model separate from later subscription activation.
+- Adopt an autopilot-first product rule: routine customer and shop workflows must complete automatically; admin intervention is reserved for exceptions, support and policy decisions.
+- Keep launch Free-core/service-revenue model separate from paid subscription collection. The approved 14-day Premium trial may be automatically activated for self-service signups; trial does not authorize automatic charging.
 - Do not silently change approved business policies.
 
 ## 4. Phase overview
@@ -37,9 +38,10 @@ React/Vite frontend; Django/DRF backend; MongoDB/MongoEngine business documents;
 | SM6 | Shared API & Error Standards | validation, pagination, consistent errors | P1 |
 | SM7 | Notifications & Support Hooks | system notices, owner alerts | P2 |
 | SM8 | Shared Reliability | backups, health checks, logging | P0 |
+| SM9 | Public Self-Service Onboarding | signup, verification, Google auth, shop provisioning, trial activation | P0 |
 | ADM1 | Super Admin Authentication | platform-only login and authorization | P0 |
 | ADM2 | Admin Dashboard | shop and platform metrics | P1 |
-| ADM3 | Shop Provisioning | create, view and configure shops | P0 |
+| ADM3 | Shop Directory & Oversight | view, search, monitor and manage self-registered shops; no manual creation | P0 |
 | ADM4 | Shop Lifecycle | active/suspended/expired/recovery states | P0 |
 | ADM5 | Plan Management | future plan catalogue and pricing | Later |
 | ADM6 | Feature & Limit Management | entitlements, overrides and usage | Later |
@@ -61,14 +63,19 @@ React/Vite frontend; Django/DRF backend; MongoDB/MongoEngine business documents;
 | OWN14 | Returns & Adjustments | cancellation, return and stock restitution | P2 |
 | OWN15 | Owner Help & Data Tools | support, export and account requests | P2 |
 
-## 6. Work-package task allocation (112 tasks)
+## 6. Work-package task allocation (legacy baseline: 112 tasks)
 The following allocation preserves the 112-task total while allowing detailed tickets to be expanded during implementation:
 - Shared platform SM1–SM8: 30 tasks.
 - Super Admin ADM1–ADM8: 27 tasks.
 - Shop Owner OWN1–OWN15: 55 tasks.
-Total: 112 tasks.
+Total legacy baseline: 112 tasks. **The newly approved public self-service onboarding scope (SM9) and related changes require a fresh estimate; do not treat 112 tasks / 133 hours as the complete current scope.**
 
 ## 7. Critical cross-cutting requirements
+### Autopilot-first operating model
+- New features must default to end-to-end automation for normal paths: signup, provisioning, trial lifecycle, notifications, recurring maintenance and state transitions.
+- Admin surfaces focus on monitoring, configuration, support and exception resolution; avoid repetitive manual operational actions.
+- Every automated workflow needs idempotency, retry/backoff, failure visibility, safe recovery, audit events and owner/admin notifications where appropriate.
+- Automation must never bypass authorization, tenant isolation, consent, payment approval or data-retention policy.
 ### Tenant safety
 Every business document must carry a tenant/store reference. Resolve tenant from authenticated membership, never trust a client-supplied tenant ID without membership validation. Apply tenant filters to list, retrieve, update, delete, exports, analytics and background jobs. Add cross-tenant negative tests.
 
@@ -85,7 +92,7 @@ Enforce server-side RBAC; rate-limit sensitive authentication endpoints; validat
 Current setup separates Django auth in SQLite and business data in MongoDB. Document identity mapping, deletion behavior, backup/restore and failure modes. Evaluate production-grade relational auth storage before scaling; do not migrate databases as an unplanned side effect.
 
 ## 8. Launch boundary
-At initial launch, core product access is free and monetization is through optional paid setup/customization. Subscription UI/payment collection must remain inactive until later approval. Plan/entitlement architecture can exist behind configuration.
+Core product access remains Free and monetization may include optional paid setup/customization. Approved self-service registration and automatic 14-day Premium trial activation are in scope. Trial expiry returns the shop to the applicable Free experience without charging. Paid subscription checkout/renewal collection remains inactive until separately approved. Plan/entitlement architecture remains configurable.
 
 ## 9. Acceptance gates
 - Automated tenant isolation tests for every business resource.
