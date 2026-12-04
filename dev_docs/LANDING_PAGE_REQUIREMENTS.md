@@ -25,7 +25,7 @@ Expected content and UI:
 - A short supporting description.
 - Primary and secondary call-to-action buttons.
 - A polished, animated billing/dashboard product preview or mockup.
-- Clear navigation to the page sections, Login, and Get Started.
+- Clear navigation to the page sections, Login, Register and Start Free Trial.
 
 The exact headline and supporting copy remain subject to copy review. Header actions are Login, Register and Start Free Trial. Register and Start Free Trial lead to the public self-service onboarding flow.
 
@@ -70,7 +70,7 @@ Pricing values, plan names, limits, tax presentation, and plan-specific feature 
 **Goal:** Give visitors a final clear next step and provide supporting navigation.
 
 Expected content and UI:
-- A strong closing message and Get Started CTA.
+- A strong closing message and Start Free Trial CTA, plus Login.
 - Login link.
 - Footer navigation and relevant business/legal links once their destinations and content are approved.
 - Consistent branding and visual styling.
@@ -115,7 +115,7 @@ Avoid excessive animation, clutter, or effects that reduce readability, accessib
 
 1. Final product name, logo, brand colors, typography, and visual identity.
 2. Final hero headline, supporting copy, and CTA wording.
-3. Exact route naming and final UI copy for the approved self-service registration/onboarding flow.
+3. Exact route naming and final UI copy for the approved self-service registration/onboarding flow (journey and auth methods are decided).
 4. Final feature descriptions and which features belong to each plan.
 5. Final plan names, prices, billing intervals, limits, and tax display.
 6. Approved footer links and legal/support content.
@@ -128,7 +128,7 @@ Avoid excessive animation, clutter, or effects that reduce readability, accessib
 - The discussed feature areas are represented accurately.
 - Pricing is clear and based only on approved plan data.
 - Login navigates to the existing `/login` route.
-- Get Started does not lead to an unapproved or non-existent flow.
+- Register and Start Free Trial lead to the same approved registration/onboarding route; Login remains `/login`.
 - Navigation links move to the correct page sections.
 - Animations and hover states feel smooth, purposeful, and accessible.
 - The page is responsive and remains readable on small screens.
@@ -136,6 +136,6 @@ Avoid excessive animation, clutter, or effects that reduce readability, accessib
 
 ## 9. Scope status
 
-**Status: Discussion baseline — not implementation approval.**
+**Status: Product direction approved for planning; implementation still requires explicit task-level approval.**
 
-Only the five-section structure, tenant-focused purpose, navigation concepts, and premium animated visual direction have been discussed so far. All open decisions above must be confirmed before the landing page is implemented.
+The five-section structure, tenant-focused purpose, premium animated visual direction, Register / Start Free Trial journey, supported authentication methods and automatic shop/trial provisioning direction are confirmed. Remaining implementation decisions are route audit, final copy, plan/entitlement truth and verified legal/support links.
