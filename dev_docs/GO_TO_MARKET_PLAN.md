@@ -30,7 +30,7 @@ Avoid promising accounting, compliance or integrations that are not yet implemen
 8. Obtain explicit permission before using shop names, screenshots or testimonials publicly.
 
 ## 6. Onboarding journey
-Lead → discovery call → workflow assessment → demo → scope/quote for paid services → shop setup → product import → staff training → first live invoice → follow-up and support.
+Public self-service: landing page → Register / Start Free Trial → email/phone + password or Google sign-in → verify identity → complete shop details → automatic Store/Tenant + OWNER membership provisioning → automatic 14-day Premium trial → Shop Owner dashboard → guided product setup → first live invoice. Assisted onboarding, data import and training remain optional services, not prerequisites for account creation. Every new shop appears in the existing Super Admin Shops directory.
 
 ## 7. Acquisition channels
 - Direct visits and referrals from local retailers.
@@ -54,6 +54,7 @@ Demonstrate login, product creation, category/subcategory, stock, POS checkout, 
 Track leads, demos, pilot activation, time-to-first-invoice, weekly active shops, invoices per shop, stock discrepancy reports, support tickets, setup-service conversion, referral rate and retention.
 
 ## 11. Rollout gates
+Public self-service launch additionally requires secure identity verification, duplicate/replay protection, provisioning recovery, trial lifecycle automation, tenant-isolation tests and visibility of failed onboarding attempts.
 **Private pilot:** tenant isolation, authentication, invoice correctness, stock consistency, backups and basic support must pass.
 
 **Public launch:** critical defects closed, onboarding documentation ready, privacy/terms reviewed, monitoring and incident process active.
