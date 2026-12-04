@@ -7,6 +7,7 @@ from bson import ObjectId
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import override_settings
+from pymongo.errors import ServerSelectionTimeoutError
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -520,4 +521,132 @@ class TenantQuerySetIsolationTests(APITestCase):
             )
         with self.assertRaises(TenantContextError):
             _ = TenantQuerySet(Product, MagicMock())._query
+
+
+class AdminDashboardStatsTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        self.superuser = User.objects.create_superuser(
+            username="statsadmin@platform.com",
+            email="statsadmin@platform.com",
+            password="AdminPassword123!",
+        )
+        self.shop_user = User.objects.create_user(
+            username="statsowner@shop.com",
+            email="statsowner@shop.com",
+            password="OwnerPassword123!",
+        )
+
+    def test_dashboard_stats_requires_authentication(self):
+        resp = self.client.get("/api/admin/dashboard/stats/")
+        self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_dashboard_stats_rejects_non_super_admin(self):
+        self.client.force_authenticate(user=self.shop_user)
+        resp = self.client.get("/api/admin/dashboard/stats/")
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    @patch("tenants.views_admin.Store")
+    def test_dashboard_stats_returns_503_when_mongodb_unavailable(self, mock_store_cls):
+        self.client.force_authenticate(user=self.superuser)
+        mock_store_cls._get_collection.return_value.aggregate.side_effect = (
+            ServerSelectionTimeoutError(
+                "SSL handshake failed: TLSV1_ALERT_INTERNAL_ERROR, ReplicaSetNoPrimary"
+            )
+        )
+
+        with self.assertLogs("tenants.views_admin", level="ERROR") as captured:
+            resp = self.client.get("/api/admin/dashboard/stats/")
+
+        self.assertEqual(resp.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertEqual(
+            resp.json(),
+            {
+                "detail": "Dashboard statistics are temporarily unavailable because MongoDB is unreachable.",
+                "database_available": False,
+            },
+        )
+        self.assertIn("ServerSelectionTimeoutError", "\n".join(captured.output))
+
+    @patch("tenants.views_admin.StoreMembership")
+    @patch("tenants.views_admin.StoreProfile")
+    @patch("tenants.views_admin.SubscriptionPlan")
+    @patch("tenants.views_admin.Invoice")
+    @patch("tenants.views_admin.Product")
+    @patch("tenants.views_admin.Store")
+    def test_dashboard_stats_returns_200_kpis_when_mongodb_available(
+        self,
+        mock_store_cls,
+        mock_product_cls,
+        mock_invoice_cls,
+        mock_plan_cls,
+        mock_profile_cls,
+        mock_membership_cls,
+    ):
+        self.client.force_authenticate(user=self.superuser)
+        plan_oid = ObjectId()
+        store_oid = ObjectId()
+        now = datetime.utcnow()
+
+        mock_store_cls._get_collection.return_value.aggregate.return_value = [
+            {
+                "by_status": [{"_id": "ACTIVE", "count": 2}, {"_id": "SUSPENDED", "count": 1}],
+                "new_this_month": [{"count": 1}],
+                "by_plan": [{"_id": str(plan_oid), "count": 3}],
+            }
+        ]
+        mock_product_cls._get_collection.return_value.aggregate.return_value = [
+            {"count": 42}
+        ]
+        mock_invoice_cls._get_collection.return_value.aggregate.return_value = [
+            {"total_invoices": 15, "total_gmv": 12345.5}
+        ]
+
+        plan_obj = SimpleNamespace(id=plan_oid, name="Starter", code="STARTER")
+        mock_plan_cls.objects.all.return_value = [plan_obj]
+
+        recent_store = SimpleNamespace(
+            id=store_oid,
+            name="Alpha Mart",
+            slug="alpha-mart",
+            status="ACTIVE",
+            status_reason="",
+            subscription_plan_id=str(plan_oid),
+            plan_starts_at=now,
+            plan_expires_at=None,
+            currency="INR",
+            time_zone="Asia/Kolkata",
+            created_at=now,
+        )
+        mock_store_cls.objects.return_value.order_by.return_value.limit.side_effect = [
+            [recent_store],
+            [],
+        ]
+        mock_profile_cls.objects.return_value.first.return_value = SimpleNamespace(
+            trade_name="Alpha Owner",
+            email="alpha@example.com",
+            phone="9999999999",
+            city="Chennai",
+        )
+        mock_membership_cls.objects.return_value.first.return_value = None
+
+        resp = self.client.get("/api/admin/dashboard/stats/")
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        data = resp.json()
+        self.assertEqual(data["total_shops"], 3)
+        self.assertEqual(data["active_shops"], 2)
+        self.assertEqual(data["suspended_shops"], 1)
+        self.assertEqual(data["trial_shops"], 0)
+        self.assertEqual(data["expired_shops"], 0)
+        self.assertEqual(data["new_shops_this_month"], 1)
+        self.assertEqual(data["total_products_across_platform"], 42)
+        self.assertEqual(data["total_invoices_across_platform"], 15)
+        self.assertEqual(data["total_platform_gmv"], "12345.50")
+        self.assertEqual(len(data["plan_distribution"]), 1)
+        self.assertEqual(data["plan_distribution"][0]["plan_code"], "STARTER")
+        self.assertEqual(len(data["recent_shops"]), 1)
+        self.assertEqual(data["recent_shops"][0]["slug"], "alpha-mart")
+        self.assertEqual(data["at_risk_shops"], [])
 

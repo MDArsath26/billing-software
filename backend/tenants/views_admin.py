@@ -1,3 +1,4 @@
+import logging
 import os
 import platform
 import secrets
@@ -12,8 +13,9 @@ from bson import ObjectId
 from bson.errors import InvalidId
 from django.contrib.auth import get_user_model
 from django.db import connection, transaction
-from mongoengine.connection import get_db
-from mongoengine.errors import NotUniqueError, ValidationError
+from mongoengine.connection import ConnectionFailure, get_db
+from mongoengine.errors import NotUniqueError, OperationError, ValidationError
+from pymongo.errors import PyMongoError
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -41,6 +43,7 @@ from tenants.models import (
 from tenants.services.entitlement_service import EntitlementService
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 def _parse_object_id(raw_id: str):
@@ -133,6 +136,20 @@ class AdminDashboardStatsAPIView(APIView):
     permission_classes = [IsPlatformSuperAdmin]
 
     def get(self, request):
+        try:
+            payload = self._build_dashboard_stats()
+        except (PyMongoError, OperationError, ConnectionFailure):
+            logger.exception("MongoDB unavailable while loading admin dashboard statistics.")
+            return Response(
+                {
+                    "detail": "Dashboard statistics are temporarily unavailable because MongoDB is unreachable.",
+                    "database_available": False,
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        return Response(payload, status=status.HTTP_200_OK)
+
+    def _build_dashboard_stats(self) -> dict:
         now = datetime.utcnow()
         month_start = datetime(now.year, now.month, 1)
 
@@ -266,23 +283,20 @@ class AdminDashboardStatsAPIView(APIView):
             _serialize_store_summary(s, plan_map) for s in at_risk_qs
         ]
 
-        return Response(
-            {
-                "total_shops": total_shops,
-                "active_shops": active_shops,
-                "suspended_shops": suspended_shops,
-                "trial_shops": trial_shops,
-                "expired_shops": expired_shops,
-                "new_shops_this_month": new_shops_this_month,
-                "total_products_across_platform": total_products,
-                "total_invoices_across_platform": total_invoices,
-                "total_platform_gmv": total_platform_gmv,
-                "plan_distribution": plan_distribution,
-                "recent_shops": recent_shops,
-                "at_risk_shops": at_risk_shops,
-            },
-            status=status.HTTP_200_OK,
-        )
+        return {
+            "total_shops": total_shops,
+            "active_shops": active_shops,
+            "suspended_shops": suspended_shops,
+            "trial_shops": trial_shops,
+            "expired_shops": expired_shops,
+            "new_shops_this_month": new_shops_this_month,
+            "total_products_across_platform": total_products,
+            "total_invoices_across_platform": total_invoices,
+            "total_platform_gmv": total_platform_gmv,
+            "plan_distribution": plan_distribution,
+            "recent_shops": recent_shops,
+            "at_risk_shops": at_risk_shops,
+        }
 
 
 class AdminSystemHealthAPIView(APIView):
