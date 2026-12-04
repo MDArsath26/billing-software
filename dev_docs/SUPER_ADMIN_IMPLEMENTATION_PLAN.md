@@ -19,12 +19,13 @@ Build a separate internal platform portal for the SaaS operator. Super Admin is 
 - Avoid mixing tenant financial data without explicit aggregation rules.
 **Acceptance:** dashboard totals match filtered source records.
 
-## ADM-M3 — Shop Provisioning
-- Create shop and initial owner membership.
-- Validate unique slug/contact as appropriate.
-- Set initial status and default Free entitlements.
-- Support owner invitation/reset flow without exposing passwords.
-**Acceptance:** new owner can sign in and sees only their shop.
+## ADM-M3 — Shop Directory & Oversight (replaces manual provisioning)
+- Remove the Super Admin Create New Shop button, form and manual shop-provisioning API action after public self-service provisioning is live and verified.
+- Do not delete existing shops, Store/Tenant records, memberships or business data.
+- Keep the existing Shops page as the single directory for all shops, including public self-registrations.
+- Provide search, filters, shop/owner detail, plan/trial/status visibility and audit history.
+- Retain authorized lifecycle actions such as suspend/reactivate and support operations.
+**Acceptance:** every successfully self-registered shop appears in this existing directory; no manual shop creation UI/API action remains; existing records and management workflows remain intact.
 
 ## ADM-M4 — Shop Lifecycle Management
 - Support ACTIVE, SUSPENDED, EXPIRED and recovery/deletion-pending states.
