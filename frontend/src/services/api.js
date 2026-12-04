@@ -1,7 +1,32 @@
 import axios from "axios";
 
+const API_BASE_URL = import.meta.env?.VITE_API_URL || "http://127.0.0.1:8000";
+
+const PUBLIC_PATHS = [
+  "/",
+  "/login",
+  "/super-admin/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+];
+
+export function isPublicRoute(pathname = "/") {
+  const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  return PUBLIC_PATHS.includes(normalized);
+}
+
+export function clearShopAuthTokens() {
+  localStorage.removeItem("accessToken");
+  localStorage.removeItem("refreshToken");
+}
+
+function isDefinitiveAuthRejection(statusCode) {
+  return statusCode === 400 || statusCode === 401 || statusCode === 403;
+}
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "http://127.0.0.1:8000",
+  baseURL: API_BASE_URL,
   headers: {
     "Content-Type": "application/json",
   },
@@ -16,38 +41,47 @@ api.interceptors.request.use(
     }
     return config;
   },
-  (error) => {
-    return Promise.reject(error);
-  }
+  (error) => Promise.reject(error)
 );
 
-// Response interceptor to handle token refresh
+// Response interceptor to handle token refresh cleanly without breaking public routes or transient outages
 api.interceptors.response.use(
-  (response) => {
-    return response;
-  },
+  (response) => response,
   async (error) => {
     const originalRequest = error.config;
-    if (error.response.status === 401 && !originalRequest._retry) {
+    const shouldSkipRedirect =
+      Boolean(originalRequest?.skipAuthRedirect) ||
+      isPublicRoute(window.location.pathname);
+
+    if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
       originalRequest._retry = true;
+      const refreshToken = localStorage.getItem("refreshToken");
+
+      if (!refreshToken) {
+        clearShopAuthTokens();
+        if (!shouldSkipRedirect) {
+          window.location.href = "/login";
+        }
+        return Promise.reject(error);
+      }
+
       try {
-        const refreshToken = localStorage.getItem("refreshToken");
-        const response = await axios.post(
-          `${import.meta.env.VITE_API_URL}/api/auth/refresh/`,
-          {
-            refresh: refreshToken,
-          }
-        );
+        const response = await axios.post(`${API_BASE_URL}/api/auth/refresh/`, {
+          refresh: refreshToken,
+        });
         const { access } = response.data;
         localStorage.setItem("accessToken", access);
         api.defaults.headers.common["Authorization"] = `Bearer ${access}`;
         return api(originalRequest);
       } catch (refreshError) {
-        console.error("Token refresh failed:", refreshError);
-        // Clear tokens and redirect to login
-        localStorage.removeItem("accessToken");
-        localStorage.removeItem("refreshToken");
-        window.location.href = "/login";
+        const refreshStatus = refreshError?.response?.status;
+        if (isDefinitiveAuthRejection(refreshStatus)) {
+          clearShopAuthTokens();
+          if (!shouldSkipRedirect) {
+            window.location.href = "/login";
+          }
+        }
+        // On network errors, timeouts, or 5xx responses, preserve stored tokens.
         return Promise.reject(refreshError);
       }
     }
