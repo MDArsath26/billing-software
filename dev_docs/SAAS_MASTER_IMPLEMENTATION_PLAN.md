@@ -27,7 +27,7 @@ React/Vite frontend; Django/DRF backend; MongoDB/MongoEngine business documents;
 | P2 Reliability & auditing | backups, monitoring, reports, lifecycle hardening | operational readiness review passes |
 | Later monetization | plans, trials, billing and entitlements | payment lifecycle tested; subscriptions explicitly enabled |
 
-## 5. Module register (31 modules / 112 tasks)
+## 5. Module register (31-module legacy baseline + newly approved SM9; re-estimate required)
 | ID | Module | Scope | Priority |
 |---|---|---|---|
 | SM1 | Tenant & Store Foundation | Store model, ownership, tenant identifiers | P0 |
@@ -64,7 +64,7 @@ React/Vite frontend; Django/DRF backend; MongoDB/MongoEngine business documents;
 | OWN15 | Owner Help & Data Tools | support, export and account requests | P2 |
 
 ## 6. Work-package task allocation (legacy baseline: 112 tasks)
-The following allocation preserves the 112-task total while allowing detailed tickets to be expanded during implementation:
+The following allocation preserves the original 112-task estimate for the original module set only; the newly added SM9 is not included and the full plan must be re-estimated:
 - Shared platform SM1–SM8: 30 tasks.
 - Super Admin ADM1–ADM8: 27 tasks.
 - Shop Owner OWN1–OWN15: 55 tasks.
