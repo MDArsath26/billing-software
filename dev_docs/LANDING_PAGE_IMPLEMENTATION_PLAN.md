@@ -12,12 +12,12 @@ Introduce a polished, responsive public landing page for Billing Software while 
 
 - Review the existing React/Vite application structure and routing before making changes.
 - Reuse the project's current Tailwind CSS, Lucide React, and established frontend conventions.
-- Keep the landing page isolated from existing authentication and portal logic.
+- Keep the landing page isolated from portal layouts while integrating with the separately planned public authentication and self-service onboarding flow.
 - Use reusable components for navigation, sections, feature items, pricing cards, and footer content where appropriate.
 - Use real approved product and plan information; do not invent testimonials, customer counts, integrations, prices, or entitlements.
 - Prefer lightweight CSS-based transitions/animations and existing dependencies. Do not add a new animation library without a clear need and approval.
 - Respect reduced-motion preferences and maintain keyboard accessibility.
-- Do not change backend APIs, database models, authentication, tenant provisioning, or Super Admin behavior in this task.
+- Public registration and provisioning are a separate dependent workstream; do not implement them as incidental landing-page UI changes.
 
 ## Proposed task sequence
 
@@ -33,7 +33,7 @@ Introduce a polished, responsive public landing page for Billing Software while 
 - Build the public page shell and responsive navigation.
 - Add the five section anchors: Hero, Features, How It Works, Pricing, and Final CTA/Footer.
 - Wire Login to the existing `/login` route.
-- Wire Get Started only after its destination is approved.
+- Wire Register and Start Free Trial to the approved public registration route; preserve Login at `/login`.
 
 **Exit condition:** Navigation works on desktop and mobile without breaking login or portal routes.
 
@@ -52,15 +52,15 @@ Introduce a polished, responsive public landing page for Billing Software while 
 **Exit condition:** All published feature claims are accurate.
 
 ### LP-05 — How It Works section
-- Present the confirmed tenant onboarding and usage journey.
-- Use a simple visual step flow.
-- Do not imply registration, verification, or activation behavior that the product does not support.
+- Present the approved self-service journey: account registration/sign-in (email, phone or Google), shop details, automatic shop provisioning, 14-day Premium trial activation, and Shop Owner dashboard.
+- Clearly state no card is required.
+- Keep copy aligned with the actual implemented workflow.
 
 **Exit condition:** Every displayed step matches the approved real workflow.
 
 ### LP-06 — Pricing section
 - Build responsive plan comparison cards.
-- Populate prices, intervals, limits, and included features from approved plan data/configuration.
+- Populate prices, intervals, limits, and included features from approved plan data/configuration. Explain the 14-day Premium trial accurately and distinguish trial from the always-available Free plan.
 - Clearly identify any trial, annual discount, or tax treatment only when confirmed.
 
 **Exit condition:** Pricing and entitlement claims match the approved business plan and platform configuration.
@@ -82,7 +82,7 @@ Introduce a polished, responsive public landing page for Billing Software while 
 ### LP-09 — Verification and regression
 - Run the frontend lint/build checks available in the repository.
 - Test the landing page at desktop, tablet, and mobile widths.
-- Verify section navigation, Login, and approved Get Started behavior.
+- Verify section navigation, Login, Register and Start Free Trial destinations.
 - Regression-test existing login and portal routes.
 - Confirm no backend or unrelated files were changed.
 
@@ -92,7 +92,7 @@ Introduce a polished, responsive public landing page for Billing Software while 
 
 Unless separately approved, this work does not include:
 - Redesigning the existing login page.
-- Implementing tenant registration, email/phone verification, or onboarding backend flows.
+- Implementing registration/onboarding backend flows (tracked in `PUBLIC_SELF_SERVICE_ONBOARDING_PLAN.md`).
 - Changing Super Admin or Shop Owner dashboards.
 - Changing subscription/payment APIs or plan enforcement.
 - Adding fabricated testimonials, logos, usage statistics, or customer claims.
@@ -103,7 +103,7 @@ Unless separately approved, this work does not include:
 Before LP-02 begins, confirm:
 1. Landing page route (for example, public root `/`) and relationship to the current login route.
 2. Brand identity and final copy.
-3. Get Started destination and tenant onboarding flow.
+3. Register / Start Free Trial destination and tenant onboarding flow from `PUBLIC_SELF_SERVICE_ONBOARDING_PLAN.md`.
 4. Final feature descriptions and plan mapping.
 5. Final pricing, limits, billing intervals, and tax presentation.
 6. Footer/legal/support destinations.
