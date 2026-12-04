@@ -94,7 +94,7 @@ A compact retail-benefits strip and a short FAQ can sit within these sections wi
 **Description:** From the first bill of the day to the final stock check, manage your everyday shop operations in one organised place.
 
 **Buttons:**
-- Primary: Get Started
+- Primary: Start Free Trial
 - Secondary: See How It Works
 
 **Supporting microcopy:** Start free. Upgrade when your business needs more.
@@ -288,7 +288,7 @@ A 14-day Premium trial starts automatically once a new user completes shop setup
 
 **Description:** Bring billing, products, inventory and sales records into one workspace built for everyday retail.
 
-**Primary CTA:** Get Started
+**Primary CTA:** Start Free Trial
 
 **Secondary CTA:** Login
 
@@ -315,8 +315,8 @@ GST is optional. The shop can use the billing configuration that applies to its 
 ### Is there a Free plan?
 Yes. A Free plan is part of the proposed plan lineup.
 
-### Is a card required for the premium trial?
-No card details are required for the 14-day premium trial.
+### Is a card required for the Premium trial?
+No card details are required for the 14-day Premium trial.
 
 ### Can I upgrade later?
 The plan structure is designed to let a shop move to a higher plan as its requirements grow. The live upgrade flow must be verified before launch.
@@ -481,7 +481,7 @@ The supplied HTML uses GSAP, ScrollTrigger and Lenis, alongside custom CSS/JavaS
 - Existing login page must remain available at `/login`.
 - Preserve the existing Super Admin login route and Shop Owner authentication behaviour.
 - Do not change backend authentication, API configuration, tenant isolation or role permissions as part of landing-page work.
-- Register and Start Free Trial must use the real public self-service onboarding route when implemented; never create dead links. Login remains `/login`.
+- Register and Start Free Trial must use the same public self-service onboarding route (recommended `/register`, pending route audit); never create dead links. Login remains `/login`.
 - Keep the landing page separate from authenticated portal layouts.
 
 ---
