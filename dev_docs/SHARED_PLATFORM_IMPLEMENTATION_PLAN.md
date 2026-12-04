@@ -55,6 +55,17 @@ Shared services used by both Super Admin and Shop Owner portals. P0 work must be
 - Do not send marketing messages without consent.
 **Acceptance:** notification failure does not break billing or stock transactions.
 
+## SM9 — Public Self-Service Registration & Provisioning
+- Provide public registration using email + password, phone + password, and Google OAuth sign-in.
+- Normalize and verify email/phone identities; prevent duplicate accounts and safely link Google identities only after provider verification and explicit account-match rules.
+- Use secure password hashing, rate limiting, abuse protection, email/phone verification, password reset and recovery flows.
+- After successful account creation/sign-in, collect the approved shop profile fields and optional GST details.
+- Provision the Store/Tenant and OWNER membership in the existing tenant database/model; do not create a parallel tenant store.
+- Make provisioning transactional or use a recoverable saga across Django auth storage and MongoDB. Add idempotency keys and compensating/reconciliation handling for partial failures.
+- Automatically assign the 14-day Premium trial once per newly provisioned shop; retries must not restart or extend it. No card and no automatic charge.
+- Publish signup-created shops into the existing Super Admin Shops directory automatically.
+- Acceptance: a user can register, verify, create one shop, start one trial and reach the owner dashboard; duplicate/replayed requests create no duplicate user/shop/membership/trial; failures are recoverable and audited.
+
 ## SM8 — Reliability & Operations
 - Add health/readiness endpoints, structured logs and error monitoring.
 - Define scheduled backups and restoration procedures for SQLite and MongoDB.
@@ -63,7 +74,7 @@ Shared services used by both Super Admin and Shop Owner portals. P0 work must be
 **Acceptance:** successful backup restore is demonstrated; secrets are not exposed.
 
 ## Task estimate
-30 tasks total across SM1–SM8; estimated hands-on effort 34h 30m. Break each module into implementation, migration, tests and documentation tickets during sprint planning.
+The original 30-task / 34h 30m baseline covered SM1–SM8 only. SM9 is newly approved scope and must be estimated separately before implementation. Break each module into implementation, migration, tests and documentation tickets during sprint planning.
 
 ## Dependencies
-SM1 precedes tenant middleware. SM2 and SM3 precede real multi-shop onboarding. SM5 should be integrated with stock, invoice and admin mutations from the start. SM4 can be implemented behind a disabled monetization switch.
+SM1 precedes tenant middleware. SM2, SM3, SM5 and SM8 are prerequisites for safely exposing SM9 to public users. SM9 must be completed and security-tested before Register / Start Free Trial CTAs are enabled publicly. SM2 and SM3 precede real multi-shop onboarding. SM5 should be integrated with stock, invoice and admin mutations from the start. SM4 can be implemented behind a disabled monetization switch.
