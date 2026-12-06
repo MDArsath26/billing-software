@@ -68,27 +68,31 @@ Use a clean sticky navigation bar.
 | How It Works | `/#how-it-works` |
 | Pricing | `/#pricing` |
 | Login | Existing `/login` route |
-| Register | Public self-service registration route |
-| Start Free Trial | Public self-service registration/onboarding route |
-| Login | Existing `/login` route |
+| Register | Same public self-service registration/onboarding route as Start Free Trial |
+| Start Free Trial | Same public self-service registration/onboarding route as Register |
+
+Header actions are **Login**, **Register** and **Start Free Trial**. Register and Start Free Trial must enter the same approved public onboarding flow. Login must continue to use the existing `/login` route.
 
 On mobile, use an accessible menu button and close the menu after navigation. Do not break the existing login route.
 
----
-
 ## 3. Landing page sections
 
-The page follows this storytelling structure:
+The landing page must be organized into these five primary sections, in this order:
 
 1. Hero
 2. Features
 3. How It Works
-4. Pricing (Coming Soon)
-5. FAQ
-6. Final CTA
-7. Footer
+4. Pricing Plans
+5. Final CTA and Footer
 
-A compact retail workflow strip may sit between Features and How It Works.
+The FAQ is a supporting content block within the final page flow, placed before the Final CTA; it is not a separate primary section. The retail workflow strip is a supporting visual within the Features-to-How-It-Works transition, not a separate primary section.
+
+### Page hierarchy
+- Primary section 1: Hero
+- Primary section 2: Features (may include the retail workflow strip)
+- Primary section 3: How It Works
+- Primary section 4: Pricing Plans
+- Primary section 5: Final CTA and Footer (FAQ appears immediately before the final CTA as supporting content)
 
 ## 4. Section 01 — Hero
 
@@ -131,38 +135,55 @@ Use clearly marked illustrative sample values. Keep the visual readable on mobil
 
 ### Feature cards
 
-#### 1. Smart Billing & POS
-**Card title:** Create bills quickly
+Represent all nine approved feature areas in the landing page. Use concise descriptions and suitable icons or product-interface visuals.
 
-**Copy:** Create customer bills, manage sales and keep everyday transactions organised with a simple billing workflow.
+#### 1. POS / New Sale
+**Card title:** Fast, organised billing
 
-#### 2. Inventory Management
-**Card title:** Always know your stock
+**Copy:** Create customer bills, process sales and keep everyday transactions organised with a simple POS workflow.
 
-**Copy:** Track product stock levels and identify low-stock items so you can stay on top of your inventory.
+#### 2. Products & Categories
+**Card title:** Keep your catalogue organised
 
-#### 3. Customer Management
-**Card title:** Keep customer details organised
+**Copy:** Add and organise products and categories so your shop catalogue is easy to manage.
+
+#### 3. Inventory / Stock Management
+**Card title:** Stay on top of stock
+
+**Copy:** Track product stock levels and identify low-stock items so you can manage inventory with greater clarity.
+
+#### 4. Invoices
+**Card title:** Keep invoice records handy
+
+**Copy:** Create and access organised invoice records for your shop's sales.
+
+#### 5. Customers
+**Card title:** Organise customer details
 
 **Copy:** Maintain customer information and purchase history in one place for easier day-to-day management.
 
-#### 4. Reports & Analytics
-**Card title:** Understand your business performance
-
-**Copy:** Review sales summaries and visual reports to get a clearer picture of your shop's business activity.
-
-#### 5. Staff Management
+#### 6. Staff Management
 **Card title:** Keep your team organised
 
 **Copy:** Manage staff accounts and role-based access according to the permissions enabled for your shop.
 
-#### 6. Returns & Exchanges
+#### 7. Reports & Analytics
+**Card title:** Understand business performance
+
+**Copy:** Review sales summaries and visual reports to get a clearer picture of your shop's business activity.
+
+#### 8. Returns
 **Card title:** Manage returns with ease
 
-**Copy:** Keep product returns and exchanges organised alongside your shop's sales records.
+**Copy:** Keep product returns organised alongside your shop's sales records.
 
-### Additional platform capabilities
-Product and category management, invoices, shop settings and GST/non-GST configuration support the main workflows. GST remains optional and should be described neutrally.
+#### 9. Shop Settings
+**Card title:** Configure your shop
+
+**Copy:** Manage your shop profile and available business settings from one place.
+
+### Feature availability guardrail
+The landing page may describe these platform capability areas, but must not imply that every feature is available on every subscription plan. Final plan-wise availability must be checked against the approved Super Admin plan and entitlement configuration before publication.
 
 ### Feature visual treatments
 Each card should use a small product-interface preview or purposeful icon—not unrelated stock photos. Use subtle hover lift, pointer spotlight where suitable and staggered scroll reveals.
@@ -197,15 +218,32 @@ Use connected nodes, a moving progress indicator or a simple animated line. The 
 **Description:** Set up your shop and bring your everyday business operations together with KANAKKU.
 
 ### Step 01 — Create Your Account
-Sign up and verify your account using an available registration method.
+Choose **Register** or **Start Free Trial**. Create or access your account using any supported method:
+- Email + password
+- Phone + password
+- Google sign-in
+
+Complete the required verification steps in the approved self-service onboarding flow.
 
 ### Step 02 — Set Up Your Shop
-Add your shop details and configure the basic settings needed to get started.
+Enter your shop details and complete the required setup information. After successful setup, KANAKKU automatically:
+- Creates the shop / tenant using the existing tenant model
+- Creates the owner membership for the account
+- Activates the 14-day Premium trial
+
+No credit card or payment method is required to start the trial.
 
 ### Step 03 — Start Managing
-Add products, create bills, track inventory and manage your shop from one platform.
+After provisioning and trial activation, continue to the Shop Owner dashboard. Add products, create bills, track inventory and manage your shop from one platform.
 
 **Closing line:** Your everyday shop operations, brought into one organised workflow.
+
+### Onboarding accuracy and implementation guardrails
+- Register and Start Free Trial must lead to the same approved public self-service onboarding flow.
+- Login remains the existing `/login` route.
+- The 14-day Premium trial begins only after successful shop provisioning, not merely when the visitor opens the registration page.
+- Do not claim an automatic provisioning step is live until it has been implemented and verified end-to-end.
+- No backend, authentication, tenant provisioning or existing portal behaviour changes are included in the landing-page UI task unless separately approved.
 
 ### Animation direction
 Use a scroll-driven step sequence inspired by the reference's workflow panel and horizontal onboarding cards. On smaller screens, convert it into a vertical sequence. Do not force horizontal scrolling on mobile.
@@ -452,22 +490,23 @@ The supplied HTML uses GSAP, ScrollTrigger and Lenis, alongside custom CSS/JavaS
 
 ## 18. Acceptance checklist
 
-- [ ] Landing page is served at `/`.
-- [ ] Existing `/login` route still works.
-- [ ] Five main sections are present: Hero, Features, How It Works, Pricing, CTA/Footer.
-- [ ] Product messaging is specific to retail billing and shop management.
-- [ ] Dashboard visual represents billing, sales and inventory—not WhatsApp CRM.
-- [ ] Pricing section displays “Plans & Pricing — Coming Soon” without draft prices.
-- [ ] Pricing toggle and annual totals remain unpublished until pricing is approved.
-- [ ] No unconfirmed plan limits or fake business contact details are displayed.
-- [ ] Navigation anchors and CTA destinations work.
-- [ ] Mobile layout has no horizontal overflow.
-- [ ] Animations are smooth and cleaned up correctly.
-- [ ] Reduced-motion preference is respected.
-- [ ] Keyboard navigation and focus states are usable.
-- [ ] SEO metadata is present.
+- [ ] The page contains exactly five primary sections in this order: Hero, Features, How It Works, Pricing Plans, Final CTA and Footer.
+- [ ] FAQ is presented as supporting content in the final page flow, not as a sixth primary section.
+- [ ] A visitor can understand the product and its tenant/shop-owner use cases.
+- [ ] All nine requested feature areas are represented: POS/New Sale, Products/Categories, Inventory/Stock, Invoices, Customers, Staff Management, Reports/Analytics, Returns and Shop Settings.
+- [ ] Feature descriptions and plan-wise availability are checked against the approved product/entitlement configuration before publication.
+- [ ] The How It Works section accurately shows the confirmed self-service journey: Register/Start Free Trial, supported authentication methods, shop details, automatic shop and owner membership provisioning, 14-day Premium trial and Shop Owner dashboard.
+- [ ] Trial activation is described as occurring after successful shop provisioning; no card is required.
+- [ ] Pricing is based only on approved plan data; until then, display “Plans & Pricing — Coming Soon” without draft prices or unsupported entitlements.
+- [ ] Login navigates to the existing `/login` route.
+- [ ] Register and Start Free Trial navigate to the same approved registration/onboarding route.
+- [ ] Navigation links move to the correct page sections.
+- [ ] Animations and hover states feel smooth, purposeful and accessible.
+- [ ] The page is responsive and remains readable on small screens.
+- [ ] Existing login, Super Admin and Shop Owner portals continue to work.
+- [ ] No backend, authentication, tenant provisioning or existing portal behaviour is changed as part of the landing-page UI task without separate approval.
+- [ ] The Super Admin manual Create New Shop action is retired only after self-service provisioning is verified; the Shops management/list page remains.
 - [ ] Production build passes.
-
 
 ## 19. Approved self-service registration update
 
