@@ -1,6 +1,6 @@
-# Billing Software — Landing Page Content & Design Specification
+# KANAKKU — Landing Page Content & Design Specification
 
-> **Purpose:** This document is the content and implementation reference for the public marketing landing page of the Billing Software SaaS.
+> **Purpose:** This document is the content and implementation reference for the public marketing landing page of the KANAKKU retail management SaaS.
 >
 > **Visual reference:** `getnera-landing.html` supplied for this project. Reuse its section rhythm, visual polish, motion principles and interaction patterns—not its WhatsApp CRM copy, brand assets, contact details, company information or static HTML implementation.
 >
@@ -11,43 +11,50 @@
 ## 1. Product positioning
 
 ### Product category
-Retail billing, inventory and shop management software for small and growing retail businesses.
+Cloud-based retail business management platform covering billing, inventory, sales and everyday shop operations.
 
 ### Primary audience
 - Clothing and textile shops
 - Boutiques and fashion stores
 - General retail stores
-- Small and growing shop owners who need billing and stock visibility
+- Small and growing shop owners
 
 ### Core promise
-**Billing, stock and shop management — all in one simple workspace.**
+**Beyond Billing. Built for Business Growth.**
 
 ### Supporting message
-Create bills faster, keep product stock organised and understand how your shop is performing without managing multiple spreadsheets or disconnected tools.
+From billing to inventory, sales and customer management — manage everything effortlessly with KANAKKU.
 
 ### Brand voice
 - Clear, practical and confident
 - Friendly to non-technical shop owners
 - Benefit-led rather than technical
+- Modern, professional and trustworthy
 - Avoid exaggerated promises and unsupported claims
 
-### Suggested hero copy
+### Approved brand identity
+- Product name: **KANAKKU**
+- Primary brand colour: Charcoal Black `#17191F`
+- Money/coin accent: Gold `#D5A642`
+- Supporting accent: Ice Blue `#8ECDF0`
+- Avoid green as a brand palette colour.
+- Current logo direction is a preferred concept, not yet a final production-approved logo asset. Prepare separate header, footer, favicon/app icon, mobile and copyright usage assets before launch.
 
-**Eyebrow:** BUILT FOR EVERYDAY RETAIL
+### Approved hero copy
 
-**Headline:** Run your shop with more clarity. Less busywork.
+**Eyebrow:** SMART RETAIL MANAGEMENT
 
-**Supporting paragraph:** Create customer bills, manage products and track inventory from one simple billing workspace—designed for clothing, textile and retail businesses.
+**Headline:** Beyond Billing. Built for Business Growth.
+
+**Supporting paragraph:** From billing to inventory, sales and customer management — manage everything effortlessly with KANAKKU.
 
 **Primary CTA:** Start Free Trial
 
 **Secondary CTA:** Explore Features
 
-**Trust note:** Create your account, set up your shop and start a 14-day Premium trial. No card required. A Free plan remains available after the trial.
+**Trust note:** 14-day Premium trial. No credit card required.
 
-**Hero visual direction:** A polished, believable product dashboard mockup showing a billing/POS screen, today's sales summary, low-stock indicators and recent invoices. Use illustrative sample data only; do not imply that the figures are real customer results.
-
----
+**Hero visual direction:** A polished, believable product dashboard mockup showing a billing/POS screen, sales summary, low-stock indicators and recent invoices. Use illustrative sample data only; do not imply that the figures are real customer results.
 
 ## 2. Navigation
 
@@ -71,36 +78,35 @@ On mobile, use an accessible menu button and close the menu after navigation. Do
 
 ## 3. Landing page sections
 
-The page follows the five-part storytelling structure inspired by the supplied reference:
+The page follows this storytelling structure:
 
 1. Hero
 2. Features
 3. How It Works
-4. Pricing
-5. Final CTA and Footer
+4. Pricing (Coming Soon)
+5. FAQ
+6. Final CTA
+7. Footer
 
-A compact retail-benefits strip and a short FAQ can sit within these sections without changing the main five-section structure.
-
----
+A compact retail workflow strip may sit between Features and How It Works.
 
 ## 4. Section 01 — Hero
 
 **Section ID:** `home`
 
-**Eyebrow:** RETAIL BILLING, MADE SIMPLE
+**Eyebrow:** SMART RETAIL MANAGEMENT
 
-**Headline:** Run your shop with more clarity. Less busywork.
+**Headline:** Beyond Billing. Built for Business Growth.
 
-**Description:** From the first bill of the day to the final stock check, manage your everyday shop operations in one organised place.
+**Description:** From billing to inventory, sales and customer management — manage everything effortlessly with KANAKKU.
 
 **Buttons:**
 - Primary: Start Free Trial
-- Secondary: See How It Works
+- Secondary: Explore Features
 
-**Supporting microcopy:** Start free. Upgrade when your business needs more.
+**Supporting microcopy:** 14-day Premium trial. No credit card required.
 
 ### Hero dashboard visual
-
 Build a product-led dashboard composition rather than a generic stock illustration.
 
 Suggested visual elements:
@@ -113,64 +119,53 @@ Suggested visual elements:
 
 Use clearly marked illustrative sample values. Keep the visual readable on mobile by simplifying or stacking the cards rather than shrinking the entire desktop dashboard.
 
----
-
 ## 5. Section 02 — Features
 
 **Section ID:** `features`
 
-**Eyebrow:** EVERYTHING IN ONE WORKSPACE
+**Eyebrow:** EVERYTHING YOUR SHOP NEEDS
 
-**Headline:** The everyday tools your shop needs, working together.
+**Headline:** Everything Your Shop Needs. All in One Place.
 
-**Description:** Spend less time switching between records. Keep billing, products, stock and customer information organised in one place.
+**Description:** From managing products and tracking stock to creating bills and analysing sales — KANAKKU makes your daily business operations simpler and smarter.
 
 ### Feature cards
 
-#### 1. Fast Billing & POS
-**Card title:** Create bills with confidence
+#### 1. Smart Billing & POS
+**Card title:** Create bills quickly
 
-**Copy:** Add products, update quantities and generate clear customer invoices from a simple billing screen. Keep everyday checkout work organised.
+**Copy:** Create customer bills, manage sales and keep everyday transactions organised with a simple billing workflow.
 
-#### 2. Product Management
-**Card title:** Keep every product organised
+#### 2. Inventory Management
+**Card title:** Always know your stock
 
-**Copy:** Maintain product details, categories and pricing in one place, so your catalogue is easier to manage as your shop grows.
+**Copy:** Track product stock levels and identify low-stock items so you can stay on top of your inventory.
 
-#### 3. Inventory Tracking
-**Card title:** Know what is in stock
+#### 3. Customer Management
+**Card title:** Keep customer details organised
 
-**Copy:** Track stock levels as sales are recorded and make it easier to spot products that need attention.
+**Copy:** Maintain customer information and purchase history in one place for easier day-to-day management.
 
-#### 4. Invoices & Sales Records
-**Card title:** Find sales records when you need them
+#### 4. Reports & Analytics
+**Card title:** Understand your business performance
 
-**Copy:** Keep invoices and sales history organised, making it easier to review past transactions and serve customers.
+**Copy:** Review sales summaries and visual reports to get a clearer picture of your shop's business activity.
 
-#### 5. Customer Management
-**Card title:** Keep customer details together
+#### 5. Staff Management
+**Card title:** Keep your team organised
 
-**Copy:** Maintain customer information alongside your shop records for a more organised customer experience.
+**Copy:** Manage staff accounts and role-based access according to the permissions enabled for your shop.
 
-#### 6. Reports & Analytics
-**Card title:** Understand how your shop is performing
+#### 6. Returns & Exchanges
+**Card title:** Manage returns with ease
 
-**Copy:** Review sales summaries and visual reports to get a clearer view of business activity.
+**Copy:** Keep product returns and exchanges organised alongside your shop's sales records.
 
-#### 7. Staff & Access
-**Card title:** Give your team an organised workspace
-
-**Copy:** Support day-to-day shop operations with role-based access for the team, according to the permissions enabled for your account.
-
-#### 8. Shop Settings
-**Card title:** Set up the software for your shop
-
-**Copy:** Configure your shop details and available billing preferences in one place. GST can be enabled when it applies to your business.
+### Additional platform capabilities
+Product and category management, invoices, shop settings and GST/non-GST configuration support the main workflows. GST remains optional and should be described neutrally.
 
 ### Feature visual treatments
 Each card should use a small product-interface preview or purposeful icon—not unrelated stock photos. Use subtle hover lift, pointer spotlight where suitable and staggered scroll reveals.
-
----
 
 ## 6. Retail workflow strip
 
@@ -197,205 +192,160 @@ Use connected nodes, a moving progress indicator or a simple animated line. The 
 
 **Eyebrow:** GET STARTED STEP BY STEP
 
-**Headline:** Set up your shop. Start billing. Stay organised.
+**Headline:** Get Started in 3 Simple Steps
 
-**Description:** A straightforward setup flow helps you move from shop details to everyday billing.
+**Description:** Set up your shop and bring your everyday business operations together with KANAKKU.
 
-### Step 01 — Create your account
-Register using email + password, phone + password, or Google sign-in. Verify the chosen contact method before enabling account recovery and sensitive account actions.
+### Step 01 — Create Your Account
+Sign up and verify your account using an available registration method.
 
-### Step 02 — Set up your shop
-Complete the shop details form, including shop name, business type, contact details, address and optional GST configuration. Reuse the same canonical shop fields/validation used by the platform's tenant model.
+### Step 02 — Set Up Your Shop
+Add your shop details and configure the basic settings needed to get started.
 
-### Step 03 — Add your products
-Create product records, organise categories and enter the details needed for billing and stock tracking.
-
-### Step 04 — Create your first bill
-Open the billing screen, add products and quantities, and generate an invoice for your customer.
-
-### Step 05 — Keep track of your shop
-Review sales, invoices and inventory information from your dashboard and reports.
+### Step 03 — Start Managing
+Add products, create bills, track inventory and manage your shop from one platform.
 
 **Closing line:** Your everyday shop operations, brought into one organised workflow.
 
 ### Animation direction
 Use a scroll-driven step sequence inspired by the reference's workflow panel and horizontal onboarding cards. On smaller screens, convert it into a vertical sequence. Do not force horizontal scrolling on mobile.
 
----
-
 ## 8. Section 04 — Pricing
 
 **Section ID:** `pricing`
 
-**Eyebrow:** SIMPLE, TRANSPARENT PLANS
+**Eyebrow:** SIMPLE, FLEXIBLE PLANS
 
-**Headline:** Start with what you need. Grow when you're ready.
+**Headline:** Simple Plans. Smarter Business.
 
-**Description:** Choose a plan that suits your shop today. You can move to a higher plan as your requirements grow.
+**Description:** Choose the right plan for your business. Start small, upgrade as your business grows.
 
-### Billing toggle
-- Monthly
-- Annual — **2 months free**
-
-Annual pricing should be calculated as 10 months of the monthly price, billed annually. Show the annual total clearly before checkout.
-
-### Plan cards
-
-| Plan | Monthly price | Annual billing total | Positioning |
-|---|---:|---:|---|
-| Free | ₹0 | ₹0 | Start organising your shop |
-| Starter | ₹199/month | ₹1,990/year | Essential tools for everyday retail |
-| Pro | ₹499/month | ₹4,990/year | More room for a growing shop |
-| Enterprise | ₹899/month | ₹8,990/year | Advanced shop operations |
-
-### Plan descriptions and CTAs
-
-**Free**
-- Description: Get started with the essentials.
-- CTA: Start Free
-
-**Starter — ₹199/month**
-- Description: The next step for shops that need more everyday capability.
-- CTA: Choose Starter
-
-**Pro — ₹499/month**
-- Description: More capability for shops managing growing operations.
-- CTA: Choose Pro
-
-**Enterprise — ₹899/month**
-- Description: A higher-tier option for shops with broader operational needs.
-- CTA: Choose Enterprise
+**Current public display:** **Plans & Pricing — Coming Soon**
 
 ### Pricing content rules
-- These are the approved plan names and price points for this landing-page draft.
-- Do not invent plan-specific feature limits, staff counts, invoice limits, storage limits or support promises. Add a feature comparison only after the exact entitlement matrix is confirmed in the product.
-- Clearly explain what is included in each plan once the Super Admin plan configuration and entitlement matrix are finalised.
-- Do not imply that every plan has every feature.
-- Keep the Free plan visible; do not hide it behind the paid plans.
-- Annual price is 10 × monthly price (two months free).
-- Use the same currency format consistently: ₹199, ₹499, ₹899.
+- Do not display draft monthly prices or annual totals on the public landing page yet.
+- Do not invent plan-specific feature limits, staff counts, invoice limits, storage limits or support promises.
+- Publish plan prices and comparisons only after the pricing and entitlement matrix are formally approved.
+- Annual billing may offer 2 months free, subject to final pricing approval.
+- Keep the section visually complete while clearly communicating that plan details are coming soon.
 
 ### Trial and subscription policy note
-A 14-day Premium trial starts automatically once a new user completes shop setup successfully. No card/payment method is required and no automatic charge occurs at trial expiry. At expiry, the shop automatically transitions to the applicable Free experience while retaining business data. The live trial lifecycle must match `BUSINESS_POLICIES.md` and `PUBLIC_SELF_SERVICE_ONBOARDING_PLAN.md`. Do not promise a refund or cancellation workflow beyond the approved policy and implemented billing experience.
+A 14-day Premium trial starts automatically once a new user completes shop setup successfully. No card/payment method is required and no automatic charge occurs at trial expiry. At expiry, the shop automatically transitions to the applicable Free experience while retaining business data. The live trial lifecycle must match `BUSINESS_POLICIES.md` and `PUBLIC_SELF_SERVICE_ONBOARDING_PLAN.md`.
 
----
+## 9. Final CTA
 
-## 9. Section 05 — Final CTA
+**Eyebrow:** READY TO GROW?
 
-**Eyebrow:** READY TO GET ORGANISED?
+**Headline:** Ready to Grow Your Business Smarter?
 
-**Headline:** Make your next shop day easier to manage.
+**Description:** Start managing your shop with KANAKKU. Simplify your daily operations and focus on what matters most — growing your business.
 
-**Description:** Bring billing, products, inventory and sales records into one workspace built for everyday retail.
+**Primary CTA:** Get Started for Free
 
-**Primary CTA:** Start Free Trial
+**Trust note:** 14-Day Premium Free Trial · No Credit Card Required
 
-**Secondary CTA:** Login
-
-Use a visually strong dark-green or deep-ink panel with a restrained accent glow, clear text contrast and a subtle dashboard detail in the background.
-
----
+Use a visually strong charcoal panel with restrained gold and ice-blue accents, clear text contrast and a subtle dashboard detail in the background.
 
 ## 10. FAQ content
 
 Keep answers concise and factual. Use an accessible accordion.
 
-### Is this software suitable for clothing and textile shops?
-Yes. The product is being positioned for clothing, textile, boutique and other retail shops that need billing and shop-management tools.
+### What is KANAKKU?
+KANAKKU is a cloud-based retail business management platform that helps shops manage billing, inventory, sales, customers and everyday operations in one place.
 
-### Can I manage products and stock?
-Yes. Product and inventory workflows are part of the shop-management experience.
+### Who can use KANAKKU?
+KANAKKU is designed for clothing, textile, boutique, fashion and other retail shops.
 
-### Can I create customer invoices?
-Yes. The billing workflow supports creating sales records and customer invoices.
+### Can I manage my inventory and billing together?
+Yes. Billing and inventory workflows are connected so shop owners can manage sales and stock from one platform.
 
-### Do I need GST enabled?
-GST is optional. The shop can use the billing configuration that applies to its business. Do not present this as tax or legal advice.
+### Is KANAKKU cloud-based?
+KANAKKU is designed as a cloud-based platform. Users can access their shop management workspace online.
 
-### Is there a Free plan?
-Yes. A Free plan is part of the proposed plan lineup.
+### Does KANAKKU support GST and non-GST billing?
+GST is optional. Shops can configure the billing settings that apply to their business. Do not present this as tax or legal advice.
 
-### Is a card required for the Premium trial?
-No card details are required for the 14-day Premium trial.
+### Is there a free trial?
+Yes. New shops receive a 14-day Premium trial after successful shop setup. No credit card is required.
 
-### Can I upgrade later?
-The plan structure is designed to let a shop move to a higher plan as its requirements grow. The live upgrade flow must be verified before launch.
+### Can I upgrade my plan later?
+The plan structure is designed to let a shop move to a higher plan as its requirements grow. Publish exact upgrade details once the live pricing and plan configuration are confirmed.
 
 ### How do I create an account?
-Use Register or Start Free Trial and choose email + password, phone + password, or Google sign-in. Complete the shop setup form; the platform creates the shop and starts the trial automatically.
+Use Register or Start Free Trial and follow the self-service registration and shop setup process.
 
 ### How do I access my account?
 Use the Login link in the navigation to open the existing `/login` route.
 
----
-
 ## 11. Footer
 
 ### Brand statement
-**Billing Software**
+**KANAKKU**
 
-Simple billing and shop management for clothing, textile and retail businesses.
+Beyond Billing. Built for Business Growth.
+
+### Supporting copy
+A smarter way to manage your shop, simplify daily operations and grow your business.
 
 ### Footer link groups
 
-**Product**
+**Quick Links**
+- Home
 - Features
 - How It Works
 - Pricing
-- Login
-
-**Account**
-- Login
-- Register
-- Start Free Trial
+- FAQ
 
 **Legal**
+- Terms & Conditions (link only when the policy page exists)
 - Privacy Policy (link only when the policy page exists)
-- Terms of Service (link only when the terms page exists)
+- Refund Policy (link only when the policy page exists)
 
 **Contact**
-- Add the verified business support email and phone number before launch.
-- Do not copy the email address, phone number, company address, registration details or company links from the supplied Getnera reference HTML.
+- Business email and WhatsApp details will be added later.
+- Do not show invented or unverified contact details.
 
-**Copyright:** Use the correct legal business name and current year after they are confirmed. Do not invent company registration details.
-
----
+**Copyright:** © 2026 KANAKKU. All Rights Reserved. Confirm the correct legal business name before public launch.
 
 ## 12. Visual design system
 
-Use the supplied reference's visual language as inspiration: editorial typography, restrained green accents, a premium dark/light contrast, rounded panels and carefully staged product visuals.
+Use a premium, modern SaaS visual language with editorial typography, strong charcoal/light contrast, restrained gold details and ice-blue accents.
 
-### Suggested palette
+### Approved brand palette
 
-| Token | Suggested value | Usage |
+| Token | Value | Usage |
 |---|---|---|
-| Ink | `#0D1B14` | Main text |
-| Ink secondary | `#1D2F26` | Secondary headings |
-| Muted | `#5B6B63` | Supporting text |
-| Line | `#E2E8E3` | Borders and dividers |
-| Background | `#F8FAF7` | Main page background |
+| Charcoal | `#17191F` | Primary brand colour, dark panels and strong text |
+| Gold | `#D5A642` | Coin/money elements and selected premium highlights |
+| Ice Blue | `#8ECDF0` | Supporting accent, links and selected UI highlights |
+| Background | `#F7F8FA` | Main page background |
 | Paper | `#FFFFFF` | Cards and surfaces |
-| Accent | `#1F8A5B` | Primary green |
-| Accent bright | `#3DDC84` | Highlights and progress |
-| Accent soft | `#DCF5E7` | Soft green surfaces |
-| Dark | `#08130E` | Dark CTA / dark panels |
+| Muted | `#687080` | Supporting text |
+| Line | `#E4E7EC` | Borders and dividers |
 
-Treat these as proposed design tokens. Keep the palette consistent across the landing page and do not change the authenticated application's existing theme without a separate decision.
+Do not use a green palette. Gold should be used primarily for money/coin-related logo elements and restrained highlights, not as a dominant page background. Keep the palette consistent across the landing page and dashboard; do not change authenticated application theme tokens without a separate implementation review.
 
 ### Typography
 - Use a clean sans-serif for UI and body copy.
-- An expressive serif italic can be used sparingly for selected headline words, following the reference's editorial style.
 - Keep body text highly readable and headings responsive.
 - Load external fonts efficiently and provide system fallbacks.
 
 ### Layout
 - Constrain desktop content to a readable maximum width.
 - Use generous vertical spacing and consistent section rhythm.
-- Use a responsive grid for feature and pricing cards.
+- Use a responsive grid for feature cards.
 - Keep CTA buttons visually consistent.
 - Use subtle borders, soft shadows and rounded corners rather than excessive glass effects.
 
----
+### Logo usage
+Prepare appropriate logo lockups and exports for:
+- Header: compact horizontal logo with transparent background
+- Footer: full wordmark/brand lockup
+- Favicon and app icon: simplified K monogram
+- Mobile header: compact symbol or short lockup
+- Copyright/footer legal line: text wordmark where the full logo is too large
+
+Use the approved charcoal, gold and ice-blue direction. Do not stretch, recolour arbitrarily or place the logo on low-contrast backgrounds.
 
 ## 13. Motion and interaction specification
 
@@ -469,7 +419,7 @@ The supplied HTML uses GSAP, ScrollTrigger and Lenis, alongside custom CSS/JavaS
 
 ### Suggested SEO metadata
 
-**Title:** Retail Billing & Inventory Management Software | Billing Software
+**Title:** Retail Billing & Inventory Management Software | KANAKKU
 
 **Description:** Manage shop billing, products, inventory, invoices and sales reports in one simple workspace. Built for clothing, textile and retail businesses.
 
@@ -488,7 +438,7 @@ The supplied HTML uses GSAP, ScrollTrigger and Lenis, alongside custom CSS/JavaS
 
 ## 17. Content and implementation guardrails
 
-1. Product name should remain **Billing Software** until a final public brand name is approved.
+1. Use **KANAKKU** as the selected public product brand.
 2. Never use Getnera, WhatsApp CRM, Meta API, lead inbox or the reference company's identity in our product copy.
 3. Do not copy the source HTML's support email, telephone number, address, CIN, GSTIN or external company links.
 4. Do not fabricate customer testimonials, customer counts, revenue outcomes, uptime guarantees, integrations or awards.
@@ -507,8 +457,8 @@ The supplied HTML uses GSAP, ScrollTrigger and Lenis, alongside custom CSS/JavaS
 - [ ] Five main sections are present: Hero, Features, How It Works, Pricing, CTA/Footer.
 - [ ] Product messaging is specific to retail billing and shop management.
 - [ ] Dashboard visual represents billing, sales and inventory—not WhatsApp CRM.
-- [ ] Pricing shows Free, Starter ₹199, Pro ₹499 and Enterprise ₹899.
-- [ ] Annual toggle shows 2 months free and correct annual totals.
+- [ ] Pricing section displays “Plans & Pricing — Coming Soon” without draft prices.
+- [ ] Pricing toggle and annual totals remain unpublished until pricing is approved.
 - [ ] No unconfirmed plan limits or fake business contact details are displayed.
 - [ ] Navigation anchors and CTA destinations work.
 - [ ] Mobile layout has no horizontal overflow.
@@ -531,3 +481,19 @@ The supplied HTML uses GSAP, ScrollTrigger and Lenis, alongside custom CSS/JavaS
 - Super Admin manual Create New Shop is retired; shop monitoring and lifecycle management remain.
 - Detailed security, idempotency, recovery and acceptance requirements: `dev_docs/PUBLIC_SELF_SERVICE_ONBOARDING_PLAN.md`.
 - All new product features must follow `dev_docs/AUTOPILOT_FIRST_PRODUCT_PRINCIPLES.md`.
+
+
+## 20. Approved landing-page content decisions
+
+- Hero headline: **Beyond Billing. Built for Business Growth.**
+- Hero supporting line: **From billing to inventory, sales and customer management — manage everything effortlessly with KANAKKU.**
+- Features heading: **Everything Your Shop Needs. All in One Place.**
+- How It Works heading: **Get Started in 3 Simple Steps**
+- Pricing heading: **Simple Plans. Smarter Business.**
+- Pricing display: **Plans & Pricing — Coming Soon** (no prices shown yet).
+- FAQ heading: **Frequently Asked Questions**
+- Final CTA heading: **Ready to Grow Your Business Smarter?**
+- Final CTA button: **Get Started for Free**
+- Footer contact details: add business email and WhatsApp later.
+- Brand colours: Charcoal Black `#17191F`, Gold `#D5A642`, Ice Blue `#8ECDF0`; no green palette.
+- Keep the selected logo direction as a concept pending final asset exports and approval.
