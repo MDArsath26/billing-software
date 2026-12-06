@@ -46,6 +46,7 @@ const LandingPage = () => {
   const pageRef = useRef(null);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [activeWorkflowIdx, setActiveWorkflowIdx] = useState(2);
+  const [activeHowStep, setActiveHowStep] = useState(0);
   const [pendingOnboarding, setPendingOnboarding] = useState(null);
 
   useEffect(() => {
@@ -146,6 +147,38 @@ const LandingPage = () => {
     return () => window.clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    const root = pageRef.current;
+    if (!root) return undefined;
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReducedMotion || typeof window.IntersectionObserver !== "function") {
+      return undefined;
+    }
+
+    const stepCards = Array.from(root.querySelectorAll("[data-how-step]"));
+    if (!stepCards.length) return undefined;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const idx = Number(entry.target.getAttribute("data-how-step"));
+            if (!Number.isNaN(idx)) {
+              setActiveHowStep(idx);
+            }
+          }
+        });
+      },
+      { threshold: 0.45, rootMargin: "-10% 0px -20% 0px" }
+    );
+
+    stepCards.forEach((card) => observer.observe(card));
+    return () => observer.disconnect();
+  }, []);
+
   const handleCardSpotlight = (event) => {
     if (
       typeof window === "undefined" ||
@@ -182,18 +215,17 @@ const LandingPage = () => {
               <div>
                 <span className="lp-eyebrow">
                   <Sparkles size={13} aria-hidden="true" />
-                  RETAIL BILLING, MADE SIMPLE
+                  SMART RETAIL MANAGEMENT
                 </span>
 
                 <h1 id="lp-hero-heading" className="lp-h1">
-                  Run your shop with more clarity.{" "}
-                  <span className="lp-serif-italic">Less busywork.</span>
+                  Beyond Billing.{" "}
+                  <span className="lp-serif-italic">Built for Business Growth.</span>
                 </h1>
 
                 <p className="lp-hero-sub">
-                  Create customer bills, organise products and categories, track stock automatically
-                  as sales happen, and understand shop performance in one simple cloud workspace—built
-                  for clothing, textile, boutique, and retail stores.
+                  From billing to inventory, sales and customer management — manage everything
+                  effortlessly with KANAKKU.
                 </p>
 
                 <div className="lp-hero-ctas">
@@ -205,8 +237,8 @@ const LandingPage = () => {
                     Start Free Trial
                     <ArrowRight size={16} aria-hidden="true" />
                   </OnboardingActionButton>
-                  <a href="#how-it-works" className="lp-btn lp-btn--secondary">
-                    See How It Works
+                  <a href="#features" className="lp-btn lp-btn--secondary">
+                    Explore Features
                   </a>
                 </div>
 
@@ -216,23 +248,20 @@ const LandingPage = () => {
                     className="lp-hero-trust-icon"
                     aria-hidden="true"
                   />
-                  <span>
-                    Create your account, set up your shop, and start a 14-day Premium trial. No card
-                    required. A Free plan remains available after the trial.
-                  </span>
+                  <span>14-day Premium trial. No credit card required.</span>
                 </div>
 
                 <div className="lp-hero-micro" aria-label="Key retail capabilities">
                   <span className="lp-hero-micro-item">
-                    <Package size={15} color="#1f8a5b" aria-hidden="true" />
+                    <Package size={15} color="#17191F" aria-hidden="true" />
                     Clothing &amp; Retail Ready
                   </span>
                   <span className="lp-hero-micro-item">
-                    <Boxes size={15} color="#1f8a5b" aria-hidden="true" />
+                    <Boxes size={15} color="#17191F" aria-hidden="true" />
                     Autopilot-First Stock Sync
                   </span>
                   <span className="lp-hero-micro-item">
-                    <SlidersHorizontal size={15} color="#1f8a5b" aria-hidden="true" />
+                    <SlidersHorizontal size={15} color="#17191F" aria-hidden="true" />
                     GST Optional per Shop
                   </span>
                 </div>
@@ -247,13 +276,13 @@ const LandingPage = () => {
         <section id="features" className="lp-section" aria-labelledby="lp-features-heading">
           <div className="lp-container">
             <div className="lp-section-head lp-reveal">
-              <span className="lp-eyebrow">EVERYTHING IN ONE WORKSPACE</span>
+              <span className="lp-eyebrow">EVERYTHING YOUR SHOP NEEDS</span>
               <h2 id="lp-features-heading" className="lp-h2">
-                The everyday tools your shop needs, working together.
+                Everything Your Shop Needs. All in One Place.
               </h2>
               <p className="lp-lead">
-                Spend less time switching between notebooks and spreadsheets. Billing, products,
-                stock, invoices, returns, customers, and team roles stay connected in one workspace.
+                From managing products and tracking stock to creating bills and analysing sales –
+                KANAKKU makes your daily business operations simpler and smarter.
               </p>
             </div>
 
@@ -323,25 +352,32 @@ const LandingPage = () => {
             <div className="lp-section-head lp-reveal">
               <span className="lp-eyebrow lp-eyebrow--dark">GET STARTED STEP BY STEP</span>
               <h2 id="lp-how-heading" className="lp-h2">
-                Set up your shop. Start billing. Stay organised.
+                Get Started in 3 Simple Steps
               </h2>
               <p className="lp-lead">
-                An autopilot-first self-service journey designed to take your retail shop from
-                account creation to everyday billing—with no card required.
+                Set up your shop and bring your everyday business operations together with KANAKKU.
               </p>
             </div>
 
             <div className="lp-steps-grid">
-              {HOW_IT_WORKS_STEPS.map((item) => (
-                <article key={item.step} className="lp-step-card lp-reveal">
-                  <div className="lp-step-top">
-                    <span className="lp-step-num">STEP {item.step}</span>
-                    <span className="lp-step-badge">{item.badge}</span>
-                  </div>
-                  <h3 className="lp-step-title">{item.title}</h3>
-                  <p className="lp-step-desc">{item.description}</p>
-                </article>
-              ))}
+              {HOW_IT_WORKS_STEPS.map((item, idx) => {
+                const isActive = activeHowStep === idx;
+                return (
+                  <article
+                    key={item.step}
+                    data-how-step={idx}
+                    className={`lp-step-card lp-reveal ${isActive ? "lp-step-card--active" : ""}`}
+                    onMouseEnter={() => setActiveHowStep(idx)}
+                  >
+                    <div className="lp-step-top">
+                      <span className="lp-step-num">STEP {item.step}</span>
+                      <span className="lp-step-badge">{item.badge}</span>
+                    </div>
+                    <h3 className="lp-step-title">{item.title}</h3>
+                    <p className="lp-step-desc">{item.description}</p>
+                  </article>
+                );
+              })}
             </div>
 
             <div className="lp-how-closing lp-reveal">
@@ -393,19 +429,19 @@ const LandingPage = () => {
 
             <div className="lp-cta-summary" aria-label="Trial and plan highlights">
               <div className="lp-cta-summary-row">
-                <CheckCircle2 size={17} color="#3ddc84" aria-hidden="true" />
+                <CheckCircle2 size={17} color="#D5A642" aria-hidden="true" />
                 <span>14-day Premium trial after self-service shop setup</span>
               </div>
               <div className="lp-cta-summary-row">
-                <CheckCircle2 size={17} color="#3ddc84" aria-hidden="true" />
+                <CheckCircle2 size={17} color="#D5A642" aria-hidden="true" />
                 <span>No card required &amp; no automatic charge at expiry</span>
               </div>
               <div className="lp-cta-summary-row">
-                <CheckCircle2 size={17} color="#3ddc84" aria-hidden="true" />
+                <CheckCircle2 size={17} color="#D5A642" aria-hidden="true" />
                 <span>Always-available ₹0 Free plan with shop data retained</span>
               </div>
               <div className="lp-cta-summary-row">
-                <CheckCircle2 size={17} color="#3ddc84" aria-hidden="true" />
+                <CheckCircle2 size={17} color="#D5A642" aria-hidden="true" />
                 <span>GST optional per shop billing preference</span>
               </div>
             </div>

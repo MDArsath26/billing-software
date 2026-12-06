@@ -156,10 +156,10 @@ const HeroDashboardPreview = () => {
 
             <div className="lp-low-stock-alert">
               <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                <AlertTriangle size={14} color="#b45309" aria-hidden="true" />
+                <AlertTriangle size={14} color="#17191F" aria-hidden="true" />
                 <strong>Low Stock:</strong> Cotton Kurti (Size M) — 3 units left
               </span>
-              <span style={{ color: "#1f8a5b", fontWeight: 700 }}>Stock tracked</span>
+              <span className="lp-low-stock-pill">Stock tracked</span>
             </div>
           </div>
         </div>
