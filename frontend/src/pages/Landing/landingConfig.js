@@ -1,10 +1,7 @@
 export const ONBOARDING_ROUTES = {
   login: "/login",
-  register: import.meta.env.VITE_PUBLIC_REGISTER_ROUTE || "/register",
-  startTrial:
-    import.meta.env.VITE_PUBLIC_TRIAL_ROUTE ||
-    import.meta.env.VITE_PUBLIC_REGISTER_ROUTE ||
-    "/register",
+  register: "/register",
+  startTrial: "/register",
 };
 
 export const NAV_ITEMS = [
@@ -121,106 +118,59 @@ export const HOW_IT_WORKS_STEPS = [
   },
 ];
 
-export const PRICING_PLANS = [
-  {
-    id: "free",
-    name: "Free",
-    monthlyPrice: 0,
-    annualTotal: 0,
-    positioning: "Start organising your shop",
-    description: "Get started with the essentials and keep your core shop records in one place.",
-    ctaLabel: "Start Free",
-    highlighted: false,
-    note: "Always available after trial",
-  },
-  {
-    id: "starter",
-    name: "Starter",
-    monthlyPrice: 199,
-    annualTotal: 1990,
-    positioning: "Essential tools for everyday retail",
-    description: "The next step for shops that need more everyday billing and operational capability.",
-    ctaLabel: "Choose Starter",
-    highlighted: false,
-    note: "Proposed tier • Below ₹1,000/mo",
-  },
-  {
-    id: "pro",
-    name: "Pro",
-    monthlyPrice: 499,
-    annualTotal: 4990,
-    positioning: "More room for a growing shop",
-    description: "Expanded capability for clothing, textile, and retail shops managing growing daily volume.",
-    ctaLabel: "Choose Pro",
-    highlighted: true,
-    note: "14-day Premium trial included",
-  },
-  {
-    id: "enterprise",
-    name: "Enterprise",
-    monthlyPrice: 899,
-    annualTotal: 8990,
-    positioning: "Advanced shop operations",
-    description: "A higher-tier option designed for shops with broader operational requirements.",
-    ctaLabel: "Choose Enterprise",
-    highlighted: false,
-    note: "Configurable per shop",
-  },
-];
-
 export const FAQ_ITEMS = [
   {
-    id: "clothing-textile",
-    question: "Is this software suitable for clothing and textile shops?",
+    id: "what-is-kanakku",
+    question: "What is KANAKKU?",
     answer:
-      "Yes. Billing Software is built specifically with clothing, textile, boutique, and independent retail shops in mind—supporting fast billing, categories, stock tracking, and everyday shop management.",
+      "KANAKKU is a cloud-based retail business management platform that helps shops manage billing, inventory, sales, customers and everyday operations in one place.",
   },
   {
-    id: "products-stock",
-    question: "Can I manage products and stock?",
+    id: "who-can-use",
+    question: "Who can use KANAKKU?",
     answer:
-      "Yes. Product organisation, categories, and inventory stock tracking are core parts of the shop-management workspace.",
+      "KANAKKU is designed for clothing, textile, boutique, fashion and other retail shops.",
   },
   {
-    id: "customer-invoices",
-    question: "Can I create customer invoices?",
+    id: "inventory-and-billing",
+    question: "Can I manage my inventory and billing together?",
     answer:
-      "Yes. The POS and sales workflow supports creating customer bills, preserving invoice snapshots, and reviewing sales history.",
+      "Yes. Billing and inventory workflows are connected so shop owners can manage sales and stock from one platform.",
+  },
+  {
+    id: "cloud-based",
+    question: "Is KANAKKU cloud-based?",
+    answer:
+      "KANAKKU is designed as a cloud-based platform. Users can access their shop management workspace online.",
   },
   {
     id: "gst-optional",
-    question: "Do I need GST enabled?",
+    question: "Does KANAKKU support GST and non-GST billing?",
     answer:
-      "No. Shop-level GST is optional. Each shop can enable or disable GST in Shop Settings according to its applicable billing requirements.",
+      "GST is optional. Shops can configure the billing settings that apply to their business.",
   },
   {
-    id: "free-plan",
-    question: "Is there a Free plan?",
+    id: "free-trial",
+    question: "Is there a free trial?",
     answer:
-      "Yes. A ₹0 Free plan is part of the platform lineup, and when a 14-day Premium trial ends, accounts return to the applicable Free experience while retaining shop data.",
-  },
-  {
-    id: "card-required",
-    question: "Is a card required for the 14-day Premium trial?",
-    answer:
-      "No card or payment method is required to start the 14-day Premium trial, and no automatic charge occurs when the trial expires.",
+      "Yes. New shops receive a 14-day Premium trial after successful shop setup. No credit card is required.",
   },
   {
     id: "upgrade-later",
-    question: "Can I upgrade later?",
+    question: "Can I upgrade my plan later?",
     answer:
-      "Yes. The plan structure lets a shop move from Free to Starter, Pro, or Enterprise as operational needs grow once self-service subscription upgrades are enabled.",
+      "The plan structure is designed to let a shop move to a higher plan as its requirements grow once published pricing and plan configurations are confirmed.",
   },
   {
     id: "create-account",
     question: "How do I create an account?",
     answer:
-      "Public self-service onboarding (email + password, phone + password, or Google sign-in followed by automatic shop setup and trial activation) is being integrated via Register and Start Free Trial.",
+      "Use Register or Start Free Trial and follow the self-service registration and shop setup process.",
   },
   {
     id: "access-account",
-    question: "How do I access my existing account?",
+    question: "How do I access my account?",
     answer:
-      "Click Login in the navigation bar to open the existing /login portal with your shop credentials.",
+      "Use the Login link in the navigation to open the existing /login route.",
   },
 ];
