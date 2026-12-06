@@ -2,10 +2,13 @@
 End-to-End Verification Script against an isolated test MongoDB database (kanakku_e2e_test_db)
 and an isolated temporary SQLite database. Never touches production or dev databases.
 """
+import base64
 import os
 import re
+import socketserver
 import sys
 import tempfile
+import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -42,6 +45,71 @@ from tenants.models import PlatformConfig, Store  # noqa: E402
 User = get_user_model()
 
 
+class _E2ESmtpHandler(socketserver.StreamRequestHandler):
+    def handle(self):
+        server = self.server
+        self.wfile.write(b"220 kanakku-e2e.local ESMTP Ready\r\n")
+        authenticated = False
+        mail_from = ""
+        rcpt_to = []
+        while True:
+            line = self.rfile.readline()
+            if not line:
+                break
+            text = line.decode("utf-8", errors="replace").rstrip("\r\n")
+            upper = text.upper()
+            if upper.startswith("EHLO") or upper.startswith("HELO"):
+                self.wfile.write(b"250-kanakku-e2e.local\r\n250 AUTH PLAIN LOGIN\r\n")
+            elif upper.startswith("AUTH PLAIN"):
+                parts = text.split(" ", 2)
+                b64_cred = parts[2] if len(parts) == 3 else ""
+                if not b64_cred:
+                    self.wfile.write(b"334 \r\n")
+                    b64_cred = self.rfile.readline().decode("utf-8", errors="replace").strip()
+                raw = base64.b64decode(b64_cred).decode("utf-8", errors="replace").split("\x00")
+                if len(raw) >= 3 and raw[1] == server.username and raw[2] == server.password:
+                    authenticated = True
+                    self.wfile.write(b"235 2.7.0 Authentication successful\r\n")
+                else:
+                    self.wfile.write(b"535 5.7.8 Authentication failed\r\n")
+            elif upper.startswith("MAIL FROM:"):
+                if not authenticated:
+                    self.wfile.write(b"530 Authentication required\r\n")
+                else:
+                    mail_from = text.split(":", 1)[1].strip()
+                    rcpt_to = []
+                    self.wfile.write(b"250 2.1.0 OK\r\n")
+            elif upper.startswith("RCPT TO:"):
+                rcpt_to.append(text.split(":", 1)[1].strip())
+                self.wfile.write(b"250 2.1.5 OK\r\n")
+            elif upper == "DATA":
+                self.wfile.write(b"354 End data with <CR><LF>.<CR><LF>\r\n")
+                lines = []
+                while True:
+                    d = self.rfile.readline()
+                    if not d or d in (b".\r\n", b".\n"):
+                        break
+                    lines.append(d.decode("utf-8", errors="replace"))
+                server.messages.append({"mail_from": mail_from, "rcpt_to": rcpt_to, "raw": "".join(lines)})
+                self.wfile.write(b"250 2.0.0 OK queued\r\n")
+            elif upper == "QUIT":
+                self.wfile.write(b"221 Bye\r\n")
+                break
+            else:
+                self.wfile.write(b"250 OK\r\n")
+
+
+class _E2ESmtpServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def __init__(self, username: str, password: str):
+        super().__init__(("127.0.0.1", 0), _E2ESmtpHandler)
+        self.username = username
+        self.password = password
+        self.messages = []
+
+
 def run_e2e():
     db = get_db()
     # Clean isolated E2E test DB before starting
@@ -52,44 +120,114 @@ def run_e2e():
     seed_plans_path = BASE_DIR / "scripts" / "seed_plans.py"
     exec(seed_plans_path.read_text(), {"__name__": "__main__", "__file__": str(seed_plans_path)})
 
-    # Enable public registrations in PlatformConfig
-    cfg = PlatformConfig.get_solo()
-    cfg.allow_new_registrations = True
-    cfg.save()
-
-    # Create Super Admin
+    # Create Super Admin first while default PlatformConfig has allow_new_registrations=False
     sa = User.objects.create_superuser("e2e_superadmin", "sa@kanakku.in", "SuperAdminPass!2026")
 
     client = APIClient()
 
-    # 1. Public onboarding config & health checks
+    # 1. Verify initial paused / unconfigured state matches production symptoms
     assert client.get("/api/health/").status_code == 200
     assert client.get("/api/health/ready/").status_code == 200
-    cfg_res = client.get("/api/auth/onboarding/config/")
-    assert cfg_res.status_code == 200 and cfg_res.data["registration_enabled"] is True
+    settings.EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    settings.EMAIL_HOST_USER = ""
+    settings.EMAIL_HOST_PASSWORD = ""
+    cfg_paused = client.get("/api/auth/onboarding/config/")
+    assert cfg_paused.status_code == 200
+    assert cfg_paused.data["registration_enabled"] is False
+    assert cfg_paused.data["channels"]["email_otp"] is False
+    assert (
+        client.post(
+            "/api/auth/register/",
+            {"channel": "EMAIL", "email": "fail503@kanakkutest.in", "password": "OwnerStrongPassword!2026", "full_name": "Fail Check"},
+            format="json",
+        ).status_code
+        == 503
+    )
 
-    # 2. Public registration + OTP verification (Shop A Owner)
-    reg_res = client.post(
-        "/api/auth/register/",
-        {
-            "channel": "EMAIL",
-            "email": "aravind@kanakkutest.in",
-            "password": "OwnerStrongPassword!2026",
-            "full_name": "Aravind Silks",
-        },
+    # 2. Authenticate as Super Admin & enable allow_new_registrations via intended admin endpoint
+    sa_client = APIClient()
+    sa_login = sa_client.post(
+        "/api/admin/auth/login/",
+        {"username": "sa@kanakku.in", "password": "SuperAdminPass!2026"},
         format="json",
     )
-    assert reg_res.status_code == 202, reg_res.data
-    otp = re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1)
-
-    ver_res = client.post(
-        "/api/auth/verify/",
-        {"channel": "EMAIL", "target": "aravind@kanakkutest.in", "otp": otp},
+    assert sa_login.status_code == 200, sa_login.data
+    sa_client.credentials(HTTP_AUTHORIZATION=f"Bearer {sa_login.data['access']}")
+    settings_put = sa_client.put(
+        "/api/admin/settings/platform/",
+        {"allow_new_registrations": True},
         format="json",
     )
-    assert ver_res.status_code == 200, ver_res.data
-    assert ver_res.data["user"]["requires_shop_setup"] is True
-    owner_token = ver_res.data["access"]
+    assert settings_put.status_code == 200 and settings_put.data["allow_new_registrations"] is True
+
+    # 3. Configure & validate real TCP SMTP delivery
+    smtp = _E2ESmtpServer(username="mailer@kanakkutest.in", password="smtp-e2e-password")
+    smtp_thread = threading.Thread(target=smtp.serve_forever, daemon=True)
+    smtp_thread.start()
+    settings.EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    settings.EMAIL_HOST = "127.0.0.1"
+    settings.EMAIL_PORT = smtp.server_address[1]
+    settings.EMAIL_USE_TLS = False
+    settings.EMAIL_USE_SSL = False
+    settings.EMAIL_HOST_USER = "mailer@kanakkutest.in"
+    settings.EMAIL_HOST_PASSWORD = "smtp-e2e-password"
+    settings.DEFAULT_FROM_EMAIL = "Kanakku <mailer@kanakkutest.in>"
+
+    try:
+        call_command("verify_smtp", "--connect", verbosity=0)
+
+        cfg_res = client.get("/api/auth/onboarding/config/")
+        assert cfg_res.status_code == 200
+        assert cfg_res.data["registration_enabled"] is True
+        assert cfg_res.data["channels"]["email_otp"] is True
+
+        # 4. Public registration + real SMTP OTP delivery + invalid OTP + valid OTP verification
+        reg_res = client.post(
+            "/api/auth/register/",
+            {
+                "channel": "EMAIL",
+                "email": "aravind@kanakkutest.in",
+                "password": "OwnerStrongPassword!2026",
+                "full_name": "Aravind Silks",
+            },
+            format="json",
+        )
+        assert reg_res.status_code == 202, reg_res.data
+        assert len(smtp.messages) == 1
+        otp = re.search(r"\b(\d{6})\b", smtp.messages[-1]["raw"]).group(1)
+
+        bad_otp_res = client.post(
+            "/api/auth/verify/",
+            {"channel": "EMAIL", "target": "aravind@kanakkutest.in", "otp": "000000"},
+            format="json",
+        )
+        assert bad_otp_res.status_code == 400
+
+        ver_res = client.post(
+            "/api/auth/verify/",
+            {"channel": "EMAIL", "target": "aravind@kanakkutest.in", "otp": otp},
+            format="json",
+        )
+        assert ver_res.status_code == 200, ver_res.data
+        assert ver_res.data["user"]["requires_shop_setup"] is True
+        owner_token = ver_res.data["access"]
+
+        # Duplicate verified email is blocked with 409
+        dup_reg = client.post(
+            "/api/auth/register/",
+            {
+                "channel": "EMAIL",
+                "email": "aravind@kanakkutest.in",
+                "password": "OwnerStrongPassword!2026",
+                "full_name": "Duplicate Test",
+            },
+            format="json",
+        )
+        assert dup_reg.status_code == 409
+    except Exception:
+        smtp.shutdown()
+        smtp.server_close()
+        raise
 
     # 3. Autopilot Shop Setup + Idempotency + 14-day Trial
     client.credentials(HTTP_AUTHORIZATION=f"Bearer {owner_token}")
@@ -289,53 +427,57 @@ def run_e2e():
     assert cashier_client.post("/api/products/", {"name": "X", "sku": "X", "cost_price": 1, "selling_price": 2}, format="json").status_code == 403
 
     # Shop B registration & cross-tenant isolation
-    reg_b = client.post(
-        "/api/auth/register/",
-        {"channel": "EMAIL", "email": "shopb@kanakkutest.in", "password": "ShopBStrong!2026", "full_name": "Shop B"},
-        format="json",
-    )
-    assert reg_b.status_code == 202
-    otp_b = re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1)
-    ver_b = client.post("/api/auth/verify/", {"channel": "EMAIL", "target": "shopb@kanakkutest.in", "otp": otp_b}, format="json")
-    b_client = APIClient()
-    b_client.credentials(HTTP_AUTHORIZATION=f"Bearer {ver_b.data['access']}")
-    shop_b_res = b_client.post("/api/onboarding/shop/", {"name": "Shop B Boutique", "city": "Madurai"}, format="json")
-    assert shop_b_res.status_code == 201
-    b_client.credentials(HTTP_AUTHORIZATION=f"Bearer {shop_b_res.data['access']}")
+    try:
+        reg_b = client.post(
+            "/api/auth/register/",
+            {"channel": "EMAIL", "email": "shopb@kanakkutest.in", "password": "ShopBStrong!2026", "full_name": "Shop B"},
+            format="json",
+        )
+        assert reg_b.status_code == 202
+        otp_b = re.search(r"\b(\d{6})\b", smtp.messages[-1]["raw"]).group(1)
+        ver_b = client.post("/api/auth/verify/", {"channel": "EMAIL", "target": "shopb@kanakkutest.in", "otp": otp_b}, format="json")
+        b_client = APIClient()
+        b_client.credentials(HTTP_AUTHORIZATION=f"Bearer {ver_b.data['access']}")
+        shop_b_res = b_client.post("/api/onboarding/shop/", {"name": "Shop B Boutique", "city": "Madurai"}, format="json")
+        assert shop_b_res.status_code == 201
+        b_client.credentials(HTTP_AUTHORIZATION=f"Bearer {shop_b_res.data['access']}")
 
-    # Same SKU in Shop B succeeds (compound index), cross-tenant access fails (404 / 403)
-    assert b_client.post(
-        "/api/products/",
-        {"name": "B Shirt", "sku": "LFS-001", "cost_price": 200, "selling_price": 500, "stock_qty": 2},
-        format="json",
-    ).status_code == 201
-    assert b_client.get(f"/api/products/{prod_id}/").status_code == 404
-    assert b_client.get(f"/api/invoices/{inv_id}/").status_code == 404
-    assert b_client.get("/api/products/", HTTP_X_TENANT_ID=shop_a_id).status_code == 403
+        # Same SKU in Shop B succeeds (compound index), cross-tenant access fails (404 / 403)
+        assert b_client.post(
+            "/api/products/",
+            {"name": "B Shirt", "sku": "LFS-001", "cost_price": 200, "selling_price": 500, "stock_qty": 2},
+            format="json",
+        ).status_code == 201
+        assert b_client.get(f"/api/products/{prod_id}/").status_code == 404
+        assert b_client.get(f"/api/invoices/{inv_id}/").status_code == 404
+        assert b_client.get("/api/products/", HTTP_X_TENANT_ID=shop_a_id).status_code == 403
 
-    # 10. Reports, Data Export, Support Ticket & Automated Trial Expiry
-    assert client.get("/api/reports/dashboard/").status_code == 200
-    profit_res = client.get("/api/reports/profit/")
-    assert profit_res.status_code == 200 and profit_res.data["gross_profit"] == 2000.0
-    assert client.get("/api/reports/sales/export/").status_code == 200
-    assert client.get("/api/support/export-bundle/").status_code == 200
+        # 10. Reports, Data Export, Support Ticket & Automated Trial Expiry
+        assert client.get("/api/reports/dashboard/").status_code == 200
+        profit_res = client.get("/api/reports/profit/")
+        assert profit_res.status_code == 200 and profit_res.data["gross_profit"] == 2000.0
+        assert client.get("/api/reports/sales/export/").status_code == 200
+        assert client.get("/api/support/export-bundle/").status_code == 200
 
-    ticket_res = client.post(
-        "/api/support/requests/",
-        {"request_type": "SUPPORT", "subject": "Thermal printer setup", "message": "Need 80mm help"},
-        format="json",
-    )
-    assert ticket_res.status_code == 201
-    assert sa_client.get("/api/admin/support-tickets/").status_code == 200
+        ticket_res = client.post(
+            "/api/support/requests/",
+            {"request_type": "SUPPORT", "subject": "Thermal printer setup", "message": "Need 80mm help"},
+            format="json",
+        )
+        assert ticket_res.status_code == 201
+        assert sa_client.get("/api/admin/support-tickets/").status_code == 200
 
-    # Simulate trial expiry
-    store_a = Store.objects.get(id=shop_a_id)
-    store_a.plan_expires_at = datetime.utcnow() - timedelta(hours=1)
-    store_a.save()
-    exp_summary = process_trial_expiries()
-    assert exp_summary["expired"] == 1
-    store_a.reload()
-    assert store_a.status == "EXPIRED"
+        # Simulate trial expiry
+        store_a = Store.objects.get(id=shop_a_id)
+        store_a.plan_expires_at = datetime.utcnow() - timedelta(hours=1)
+        store_a.save()
+        exp_summary = process_trial_expiries()
+        assert exp_summary["expired"] == 1
+        store_a.reload()
+        assert store_a.status == "EXPIRED"
+    finally:
+        smtp.shutdown()
+        smtp.server_close()
 
     # Cleanup isolated E2E test DBs
     db.client.drop_database("kanakku_e2e_test_db")

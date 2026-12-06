@@ -22,6 +22,22 @@ Configure these in the **Render Dashboard → Web Service → Environment** (no 
 | `TIME_ZONE` | `Asia/Kolkata` | Optional (defaults to `Asia/Kolkata`). |
 | `JWT_ACCESS_MINUTES` | `60` | Optional access token lifetime. |
 | `JWT_REFRESH_DAYS` | `1` | Optional refresh token lifetime (e.g. `1` or `7`). |
+| `TRUSTED_PROXY_COUNT` | `1` | Reverse-proxy hop count for client IP rate limiting (`1` on Render/Cloudflare, or `2` behind both Cloudflare + Render). |
+| `EMAIL_BACKEND` | `django.core.mail.backends.smtp.EmailBackend` | Required for Email OTP verification and password reset emails. |
+| `EMAIL_HOST` | `smtp.gmail.com` (or SMTP provider host) | SMTP server hostname (e.g., `smtp.gmail.com`, `smtp-relay.brevo.com`, `smtp.resend.com`). |
+| `EMAIL_PORT` | `587` (TLS) or `465` (SSL) | SMTP port number. |
+| `EMAIL_USE_TLS` | `True` (with port `587`) | Mutually exclusive with `EMAIL_USE_SSL=True`. |
+| `EMAIL_USE_SSL` | `False` (`True` only for port `465`) | Set `EMAIL_USE_TLS=False` when enabling SSL on port `465`. |
+| `EMAIL_TIMEOUT` | `10` | Socket timeout in seconds so slow SMTP connections fail fast without stalling workers. |
+| `EMAIL_HOST_USER` | `<smtp-username-or-sender-email>` | Required for SMTP authentication; **never commit to Git**. |
+| `EMAIL_HOST_PASSWORD` | `<smtp-app-password-or-api-key>` | Gmail App Password or SMTP provider password/API key; **never commit to Git**. |
+| `DEFAULT_FROM_EMAIL` | `Kanakku <noreply@yourdomain.com>` | Verified sender identity matching your SMTP provider. |
+
+> **Enabling Public Self-Service Registration on Render:**
+> 1. Set the `EMAIL_*` environment variables above in **Render Dashboard → Environment** and redeploy.
+> 2. Validate SMTP configuration without exposing secrets via `python manage.py verify_smtp --connect`.
+> 3. Sign in to `/super-admin/settings`, verify **Email OTP: Configured** is green, check **Allow Public Self-Serve Shop Registrations**, and click **Save Configuration**.
+> 4. Confirm `GET /api/auth/onboarding/config/` returns `"registration_enabled": true` and `"channels": {"email_otp": true, ...}`.
 
 ### Temporary One-Time Bootstrap Environment Variables (Remove After Initial Bootstrap)
 

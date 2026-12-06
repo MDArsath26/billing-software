@@ -22,7 +22,12 @@ from rest_framework.views import APIView
 
 from accounts.models import StoreMembership, StoreProfile, SupportRequest
 from accounts.permissions import IsPlatformSuperAdmin
-from accounts.services.notifications import notify_store_owner
+from accounts.services.google_oauth import is_google_oauth_configured
+from accounts.services.notifications import (
+    is_email_delivery_configured,
+    is_sms_delivery_configured,
+    notify_store_owner,
+)
 from config.audit_logger import record_platform_audit
 from config.middleware import invalidate_maintenance_cache
 from config.tenant_context import tenant_scope
@@ -1054,6 +1059,11 @@ class AdminPlatformSettingsAPIView(APIView):
             "maintenance_mode": bool(cfg.maintenance_mode),
             "maintenance_message": cfg.maintenance_message,
             "allow_new_registrations": bool(cfg.allow_new_registrations),
+            "onboarding_channels": {
+                "email_otp": is_email_delivery_configured(),
+                "phone_otp": is_sms_delivery_configured(),
+                "google_oauth": is_google_oauth_configured(),
+            },
             "updated_at": cfg.updated_at.isoformat() if cfg.updated_at else None,
             "updated_by": cfg.updated_by,
         }

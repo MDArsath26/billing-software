@@ -1,7 +1,11 @@
+import base64
 import re
+import socketserver
+import threading
+from datetime import timedelta
 from io import StringIO
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from bson import ObjectId
 from django.contrib.auth import get_user_model
@@ -377,3 +381,269 @@ class HealthAndPermissionTests(APITestCase):
             resp = self.client.get("/api/health/ready/")
             self.assertEqual(resp.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
             self.assertEqual(resp.data["status"], "degraded")
+
+
+class _SmtpSessionHandler(socketserver.StreamRequestHandler):
+    def handle(self):
+        server = self.server
+        self.wfile.write(b"220 kanakku-test.local ESMTP Ready\r\n")
+        authenticated = False
+        mail_from = ""
+        rcpt_to = []
+        while True:
+            line = self.rfile.readline()
+            if not line:
+                break
+            text = line.decode("utf-8", errors="replace").rstrip("\r\n")
+            upper = text.upper()
+            if upper.startswith("EHLO") or upper.startswith("HELO"):
+                self.wfile.write(b"250-kanakku-test.local\r\n250 AUTH PLAIN LOGIN\r\n")
+            elif upper.startswith("AUTH PLAIN"):
+                parts = text.split(" ", 2)
+                if len(parts) == 3:
+                    raw = base64.b64decode(parts[2]).decode("utf-8", errors="replace").split("\x00")
+                    if len(raw) >= 3 and raw[1] == server.username and raw[2] == server.password:
+                        authenticated = True
+                        self.wfile.write(b"235 2.7.0 Authentication successful\r\n")
+                    else:
+                        self.wfile.write(b"535 5.7.8 Authentication credentials invalid\r\n")
+                else:
+                    self.wfile.write(b"334 \r\n")
+                    cred = self.rfile.readline().decode("utf-8", errors="replace").strip()
+                    raw = base64.b64decode(cred).decode("utf-8", errors="replace").split("\x00")
+                    if len(raw) >= 3 and raw[1] == server.username and raw[2] == server.password:
+                        authenticated = True
+                        self.wfile.write(b"235 2.7.0 Authentication successful\r\n")
+                    else:
+                        self.wfile.write(b"535 5.7.8 Authentication credentials invalid\r\n")
+            elif upper.startswith("MAIL FROM:"):
+                if not authenticated:
+                    self.wfile.write(b"530 Authentication required\r\n")
+                else:
+                    mail_from = text.split(":", 1)[1].strip()
+                    rcpt_to = []
+                    self.wfile.write(b"250 2.1.0 OK\r\n")
+            elif upper.startswith("RCPT TO:"):
+                rcpt_to.append(text.split(":", 1)[1].strip())
+                self.wfile.write(b"250 2.1.5 OK\r\n")
+            elif upper == "DATA":
+                self.wfile.write(b"354 End data with <CR><LF>.<CR><LF>\r\n")
+                data_lines = []
+                while True:
+                    dline = self.rfile.readline()
+                    if not dline or dline in (b".\r\n", b".\n"):
+                        break
+                    data_lines.append(dline.decode("utf-8", errors="replace"))
+                server.messages.append(
+                    {"mail_from": mail_from, "rcpt_to": rcpt_to, "raw": "".join(data_lines)}
+                )
+                self.wfile.write(b"250 2.0.0 OK queued\r\n")
+            elif upper == "QUIT":
+                self.wfile.write(b"221 Bye\r\n")
+                break
+            else:
+                self.wfile.write(b"250 OK\r\n")
+
+
+class _LocalSmtpServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def __init__(self, username: str, password: str):
+        super().__init__(("127.0.0.1", 0), _SmtpSessionHandler)
+        self.username = username
+        self.password = password
+        self.messages = []
+
+
+class SmtpRegistrationHardeningTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+        mail.outbox.clear()
+        self.client = APIClient()
+
+    def test_unconfigured_smtp_returns_503_and_conflicting_tls_ssl_rejected(self):
+        from accounts.services.notifications import is_email_delivery_configured
+
+        with override_settings(
+            EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend",
+            EMAIL_HOST="smtp.gmail.com",
+            EMAIL_PORT=587,
+            EMAIL_USE_TLS=True,
+            EMAIL_USE_SSL=False,
+            EMAIL_HOST_USER="",
+            EMAIL_HOST_PASSWORD="",
+            EMAIL_ALLOW_UNAUTHENTICATED_SMTP=False,
+        ):
+            self.assertFalse(is_email_delivery_configured())
+            with patch("accounts.views.is_public_registration_enabled", return_value=False):
+                cfg = self.client.get("/api/auth/onboarding/config/")
+                self.assertEqual(cfg.status_code, status.HTTP_200_OK)
+                self.assertFalse(cfg.data["registration_enabled"])
+                self.assertFalse(cfg.data["channels"]["email_otp"])
+
+            resp = self.client.post(
+                "/api/auth/register/",
+                {
+                    "channel": "EMAIL",
+                    "email": "testowner@kanakku.in",
+                    "password": "StrongPassword#2026",
+                    "full_name": "Test Owner",
+                },
+                format="json",
+            )
+            self.assertEqual(resp.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+            self.assertEqual(resp.data["code"], "DELIVERY_UNAVAILABLE")
+
+        with override_settings(
+            EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend",
+            EMAIL_HOST="smtp.gmail.com",
+            EMAIL_PORT=587,
+            EMAIL_USE_TLS=True,
+            EMAIL_USE_SSL=True,
+            EMAIL_HOST_USER="mailer@kanakku.in",
+            EMAIL_HOST_PASSWORD="app-password",
+        ):
+            self.assertFalse(is_email_delivery_configured())
+
+    def test_real_smtp_registration_duplicate_invalid_expired_otp_and_rate_limit(self):
+        smtp = _LocalSmtpServer(username="mailer@kanakku.in", password="smtp-test-password")
+        thread = threading.Thread(target=smtp.serve_forever, daemon=True)
+        thread.start()
+        port = smtp.server_address[1]
+        try:
+            with override_settings(
+                EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend",
+                EMAIL_HOST="127.0.0.1",
+                EMAIL_PORT=port,
+                EMAIL_USE_TLS=False,
+                EMAIL_USE_SSL=False,
+                EMAIL_HOST_USER="mailer@kanakku.in",
+                EMAIL_HOST_PASSWORD="smtp-test-password",
+                DEFAULT_FROM_EMAIL="Kanakku <mailer@kanakku.in>",
+                TRUSTED_PROXY_COUNT=1,
+            ), patch("accounts.services.registration.is_public_registration_enabled", return_value=True), patch(
+                "accounts.views.is_public_registration_enabled", return_value=True
+            ), patch("accounts.services.registration.record_platform_audit"), patch(
+                "accounts.views.record_platform_audit"
+            ), patch("accounts.services.identity.StoreMembership.objects", return_value=[]):
+                # 1. Verify SMTP command succeeds cleanly without exposing credentials
+                cmd_out = StringIO()
+                call_command("verify_smtp", "--connect", stdout=cmd_out)
+                self.assertIn('"reachable": true', cmd_out.getvalue())
+                self.assertNotIn("smtp-test-password", cmd_out.getvalue())
+
+                # 2. Register over real SMTP backend
+                reg = self.client.post(
+                    "/api/auth/register/",
+                    {
+                        "channel": "EMAIL",
+                        "email": "RealSmtp@Kanakku.in",
+                        "password": "StrongPassword#2026",
+                        "full_name": "Smtp Owner",
+                    },
+                    HTTP_X_FORWARDED_FOR="203.0.113.10",
+                    format="json",
+                )
+                self.assertEqual(reg.status_code, status.HTTP_202_ACCEPTED)
+                self.assertEqual(len(smtp.messages), 1)
+                otp_match = re.search(r"\b(\d{6})\b", smtp.messages[0]["raw"])
+                self.assertIsNotNone(otp_match)
+                otp = otp_match.group(1)
+
+                # 3. Expired OTP is rejected with 400
+                chg = AuthChallengeToken.objects.get(target="realsmtp@kanakku.in")
+                AuthChallengeToken.objects.filter(pk=chg.pk).update(
+                    expires_at=timezone.now() - timedelta(minutes=1)
+                )
+                exp_resp = self.client.post(
+                    "/api/auth/verify/",
+                    {"channel": "EMAIL", "target": "realsmtp@kanakku.in", "otp": otp},
+                    format="json",
+                )
+                self.assertEqual(exp_resp.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(exp_resp.data["code"], "INVALID_OR_EXPIRED_OTP")
+
+                # Restore expiry to test wrong OTP attempt tracking, exhaustion, and valid verification
+                AuthChallengeToken.objects.filter(pk=chg.pk).update(
+                    expires_at=timezone.now() + timedelta(minutes=10)
+                )
+                bad_resp = self.client.post(
+                    "/api/auth/verify/",
+                    {"channel": "EMAIL", "target": "realsmtp@kanakku.in", "otp": "999999"},
+                    format="json",
+                )
+                self.assertEqual(bad_resp.status_code, status.HTTP_400_BAD_REQUEST)
+                chg.refresh_from_db()
+                self.assertEqual(chg.attempts, 1)
+
+                # Valid OTP activates account cleanly
+                ok_resp = self.client.post(
+                    "/api/auth/verify/",
+                    {"channel": "EMAIL", "target": "realsmtp@kanakku.in", "otp": otp},
+                    format="json",
+                )
+                self.assertEqual(ok_resp.status_code, status.HTTP_200_OK)
+                self.assertIn("access", ok_resp.data)
+
+                # 4. Duplicate email returns 409 ACCOUNT_ALREADY_EXISTS
+                dup_resp = self.client.post(
+                    "/api/auth/register/",
+                    {
+                        "channel": "EMAIL",
+                        "email": "realsmtp@kanakku.in",
+                        "password": "AnotherPassword#2026",
+                        "full_name": "Duplicate Owner",
+                    },
+                    HTTP_X_FORWARDED_FOR="203.0.113.11",
+                    format="json",
+                )
+                self.assertEqual(dup_resp.status_code, status.HTTP_409_CONFLICT)
+                self.assertEqual(dup_resp.data["code"], "ACCOUNT_ALREADY_EXISTS")
+
+                # 5. Per-target rate limit triggers 429 RATE_LIMIT_EXCEEDED after 5 attempts
+                for idx in range(4):
+                    self.client.post(
+                        "/api/auth/register/",
+                        {
+                            "channel": "EMAIL",
+                            "email": "realsmtp@kanakku.in",
+                            "password": "AnotherPassword#2026",
+                            "full_name": "Rate Test",
+                        },
+                        HTTP_X_FORWARDED_FOR=f"203.0.113.{20 + idx}",
+                        format="json",
+                    )
+                rl_resp = self.client.post(
+                    "/api/auth/register/",
+                    {
+                        "channel": "EMAIL",
+                        "email": "realsmtp@kanakku.in",
+                        "password": "AnotherPassword#2026",
+                        "full_name": "Rate Test",
+                    },
+                    HTTP_X_FORWARDED_FOR="203.0.113.99",
+                    format="json",
+                )
+                self.assertEqual(rl_resp.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+                self.assertEqual(rl_resp.data["code"], "RATE_LIMIT_EXCEEDED")
+        finally:
+            smtp.shutdown()
+            smtp.server_close()
+
+    @override_settings(
+        CACHES={
+            "default": {
+                "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+                "LOCATION": "django_shared_cache",
+            }
+        }
+    )
+    def test_database_cache_dispatch_lock_acquire_and_release(self):
+        cache.clear()
+        owner = acquire_otp_dispatch_lock("EMAIL", "dbcache@kanakku.in")
+        self.assertFalse(release_otp_dispatch_lock("EMAIL", "dbcache@kanakku.in", "wrong-owner"))
+        self.assertTrue(release_otp_dispatch_lock("EMAIL", "dbcache@kanakku.in", owner))
+        # Re-acquisition immediately succeeds once released cleanly
+        owner2 = acquire_otp_dispatch_lock("EMAIL", "dbcache@kanakku.in")
+        self.assertTrue(release_otp_dispatch_lock("EMAIL", "dbcache@kanakku.in", owner2))

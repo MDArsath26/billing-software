@@ -270,22 +270,40 @@ RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID")
 RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET")
 
 # ------------------------
-# Email (optional - no hard crash by default)
+# Email (env-based SMTP / fallback without exposing credentials)
 # ------------------------
-EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
-EMAIL_HOST = os.getenv("EMAIL_HOST", "smtp.gmail.com")
-EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
-EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True") == "True"
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
 
-EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER")
-EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD")
-DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "noreply@example.com")
-ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", EMAIL_HOST_USER or "admin@example.com")
-SMS_DELIVERY_PROVIDER = os.getenv("SMS_DELIVERY_PROVIDER") or None
+
+EMAIL_BACKEND = (
+    os.getenv("EMAIL_BACKEND") or "django.core.mail.backends.smtp.EmailBackend"
+).strip()
+EMAIL_HOST = (os.getenv("EMAIL_HOST") or "smtp.gmail.com").strip()
+EMAIL_PORT = int((os.getenv("EMAIL_PORT") or "587").strip())
+EMAIL_USE_SSL = _env_bool("EMAIL_USE_SSL", False)
+EMAIL_USE_TLS = _env_bool("EMAIL_USE_TLS", not EMAIL_USE_SSL)
+EMAIL_TIMEOUT = int((os.getenv("EMAIL_TIMEOUT") or "10").strip())
+
+EMAIL_HOST_USER = (os.getenv("EMAIL_HOST_USER") or "").strip()
+EMAIL_HOST_PASSWORD = (os.getenv("EMAIL_HOST_PASSWORD") or "").strip()
+EMAIL_ALLOW_UNAUTHENTICATED_SMTP = _env_bool("EMAIL_ALLOW_UNAUTHENTICATED_SMTP", False)
+DEFAULT_FROM_EMAIL = (
+    os.getenv("DEFAULT_FROM_EMAIL") or ""
+).strip() or EMAIL_HOST_USER or "noreply@example.com"
+ADMIN_EMAIL = (
+    os.getenv("ADMIN_EMAIL") or ""
+).strip() or EMAIL_HOST_USER or "admin@example.com"
+SMS_DELIVERY_PROVIDER = (os.getenv("SMS_DELIVERY_PROVIDER") or "").strip() or None
 
 # ------------------------
-# Phase 2B / 2C Self-Service Onboarding, OTP, Google OAuth & Entitlements
+# Proxy & Phase 2B / 2C Self-Service Onboarding, OTP, Google OAuth & Entitlements
 # ------------------------
+TRUSTED_PROXY_COUNT = max(0, int((os.getenv("TRUSTED_PROXY_COUNT") or "0").strip()))
+TRUSTED_PROXY_HEADER = (os.getenv("TRUSTED_PROXY_HEADER") or "").strip()
 GOOGLE_OAUTH_CLIENT_ID = (os.getenv("GOOGLE_OAUTH_CLIENT_ID") or "").strip()
 GOOGLE_OAUTH_ALLOWED_CLIENT_IDS = [
     cid.strip()

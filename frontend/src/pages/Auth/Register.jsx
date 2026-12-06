@@ -211,6 +211,13 @@ const Register = () => {
                 </div>
               )}
 
+              {config && channel === "EMAIL" && config.channels && !config.channels.email_otp && (
+                <div className="kn-alert kn-alert--warning">
+                  Email verification delivery is not configured on this server right now.
+                  {showGoogle ? " You can still continue with Google Sign-In below." : ""}
+                </div>
+              )}
+
               {error && <div className="kn-alert kn-alert--error">{error}</div>}
 
               {showPhoneTab && (
