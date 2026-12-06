@@ -647,3 +647,41 @@ class SmtpRegistrationHardeningTests(APITestCase):
         # Re-acquisition immediately succeeds once released cleanly
         owner2 = acquire_otp_dispatch_lock("EMAIL", "dbcache@kanakku.in")
         self.assertTrue(release_otp_dispatch_lock("EMAIL", "dbcache@kanakku.in", owner2))
+
+    def test_console_email_backend_accepted_in_debug_dev_only(self):
+        from accounts.services.notifications import is_email_delivery_configured
+
+        with override_settings(
+            DEBUG=False,
+            EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend",
+            EMAIL_HOST_USER="",
+            EMAIL_HOST_PASSWORD="",
+        ):
+            self.assertFalse(is_email_delivery_configured())
+
+        with override_settings(
+            DEBUG=True,
+            EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend",
+            EMAIL_HOST_USER="",
+            EMAIL_HOST_PASSWORD="",
+        ), patch("accounts.services.registration.is_public_registration_enabled", return_value=True), patch(
+            "accounts.views.is_public_registration_enabled", return_value=True
+        ), patch("accounts.services.registration.record_platform_audit"), patch(
+            "accounts.views.record_platform_audit"
+        ), patch("accounts.services.identity.StoreMembership.objects", return_value=[]):
+            self.assertTrue(is_email_delivery_configured())
+            cfg = self.client.get("/api/auth/onboarding/config/")
+            self.assertEqual(cfg.status_code, status.HTTP_200_OK)
+            self.assertTrue(cfg.data["channels"]["email_otp"])
+            reg = self.client.post(
+                "/api/auth/register/",
+                {
+                    "channel": "EMAIL",
+                    "email": "consoledev@kanakku.in",
+                    "password": "StrongPassword#2026",
+                    "full_name": "Console Dev",
+                },
+                format="json",
+            )
+            self.assertEqual(reg.status_code, status.HTTP_202_ACCEPTED)
+            self.assertTrue(reg.data["verification_required"])
