@@ -6,35 +6,15 @@ const OnboardingActionButton = ({
   kind = "startTrial",
   className = "lp-btn lp-btn--primary",
   children,
-  onPendingOnboarding,
   onAfterClick,
-  planName = null,
 }) => {
   const destination =
     kind === "register" ? ONBOARDING_ROUTES.register : ONBOARDING_ROUTES.startTrial;
 
-  if (destination) {
-    const targetUrl = planName
-      ? `${destination}?plan=${encodeURIComponent(planName.toLowerCase())}`
-      : destination;
-    return (
-      <Link to={targetUrl} className={className} onClick={onAfterClick}>
-        {children}
-      </Link>
-    );
-  }
-
   return (
-    <button
-      type="button"
-      className={className}
-      onClick={() => {
-        if (onAfterClick) onAfterClick();
-        onPendingOnboarding?.({ kind, planName });
-      }}
-    >
+    <Link to={destination} className={className} onClick={onAfterClick}>
       {children}
-    </button>
+    </Link>
   );
 };
 

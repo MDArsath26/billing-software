@@ -15,10 +15,11 @@ const FaqSection = () => {
         <div className="lp-section-head lp-section-head--center lp-reveal">
           <span className="lp-eyebrow">QUESTIONS &amp; ANSWERS</span>
           <h2 id="lp-faq-heading" className="lp-h2">
-            Frequently asked questions
+            Frequently Asked Questions
           </h2>
           <p className="lp-lead">
-            Clear answers about shop setup, optional GST, Free access, and the 14-day trial.
+            Clear answers about KANAKKU, shop setup, optional GST billing, and the 14-day Premium
+            trial.
           </p>
         </div>
 

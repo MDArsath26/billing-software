@@ -27,7 +27,6 @@ import HeroDashboardPreview from "./components/HeroDashboardPreview";
 import PricingSection from "./components/PricingSection";
 import FaqSection from "./components/FaqSection";
 import OnboardingActionButton from "./components/OnboardingActionButton";
-import OnboardingNoticeModal from "./components/OnboardingNoticeModal";
 import "./Landing.css";
 
 const FEATURE_ICONS = {
@@ -47,7 +46,6 @@ const LandingPage = () => {
   const [scrollProgress, setScrollProgress] = useState(0);
   const [activeWorkflowIdx, setActiveWorkflowIdx] = useState(2);
   const [activeHowStep, setActiveHowStep] = useState(0);
-  const [pendingOnboarding, setPendingOnboarding] = useState(null);
 
   useEffect(() => {
     const prefersReducedMotion =
@@ -205,7 +203,7 @@ const LandingPage = () => {
         />
       </div>
 
-      <LandingNavbar onPendingOnboarding={setPendingOnboarding} />
+      <LandingNavbar />
 
       <main id="main-content">
         {/* Section 1 — Hero */}
@@ -229,11 +227,7 @@ const LandingPage = () => {
                 </p>
 
                 <div className="lp-hero-ctas">
-                  <OnboardingActionButton
-                    kind="startTrial"
-                    className="lp-btn lp-btn--primary"
-                    onPendingOnboarding={setPendingOnboarding}
-                  >
+                  <OnboardingActionButton kind="startTrial" className="lp-btn lp-btn--primary">
                     Start Free Trial
                     <ArrowRight size={16} aria-hidden="true" />
                   </OnboardingActionButton>
@@ -385,7 +379,6 @@ const LandingPage = () => {
               <OnboardingActionButton
                 kind="startTrial"
                 className="lp-btn lp-btn--bright lp-btn--sm"
-                onPendingOnboarding={setPendingOnboarding}
               >
                 Start Free Trial
                 <ArrowRight size={15} aria-hidden="true" />
@@ -395,7 +388,7 @@ const LandingPage = () => {
         </section>
 
         {/* Section 4 — Pricing */}
-        <PricingSection onPendingOnboarding={setPendingOnboarding} />
+        <PricingSection />
 
         {/* FAQ Accordion */}
         <FaqSection />
@@ -404,27 +397,26 @@ const LandingPage = () => {
         <section className="lp-container lp-reveal" aria-labelledby="lp-final-cta-heading">
           <div className="lp-cta-panel">
             <div>
-              <span className="lp-eyebrow lp-eyebrow--dark">READY TO GET ORGANISED?</span>
+              <span className="lp-eyebrow lp-eyebrow--dark">READY TO GROW?</span>
               <h2 id="lp-final-cta-heading" className="lp-h2">
-                Make your next shop day easier to manage.
+                Ready to Grow Your Business Smarter?
               </h2>
               <p className="lp-cta-desc">
-                Bring billing, products, inventory, returns, and sales reports into one workspace
-                built for everyday clothing, textile, and retail shops.
+                Start managing your shop with KANAKKU. Simplify your daily operations and focus on
+                what matters most — growing your business.
               </p>
               <div className="lp-cta-actions">
-                <OnboardingActionButton
-                  kind="startTrial"
-                  className="lp-btn lp-btn--bright"
-                  onPendingOnboarding={setPendingOnboarding}
-                >
-                  Start Free Trial
+                <OnboardingActionButton kind="startTrial" className="lp-btn lp-btn--bright">
+                  Get Started for Free
                   <ArrowRight size={16} aria-hidden="true" />
                 </OnboardingActionButton>
                 <Link to={ONBOARDING_ROUTES.login} className="lp-btn lp-btn--outline-light">
                   Login to Existing Shop
                 </Link>
               </div>
+              <p className="lp-cta-trust-note">
+                14-Day Premium Free Trial · No Credit Card Required
+              </p>
             </div>
 
             <div className="lp-cta-summary" aria-label="Trial and plan highlights">
@@ -438,7 +430,7 @@ const LandingPage = () => {
               </div>
               <div className="lp-cta-summary-row">
                 <CheckCircle2 size={17} color="#D5A642" aria-hidden="true" />
-                <span>Always-available ₹0 Free plan with shop data retained</span>
+                <span>Free experience fallback with shop data retained</span>
               </div>
               <div className="lp-cta-summary-row">
                 <CheckCircle2 size={17} color="#D5A642" aria-hidden="true" />
@@ -455,34 +447,38 @@ const LandingPage = () => {
           <div className="lp-footer-grid">
             <div>
               <Link to="/" className="lp-brand">
-                <KanakkuLogo dark={false} subtitle="Grow Your Business Smarter" />
+                <KanakkuLogo dark={false} subtitle="Beyond Billing. Built for Business Growth." />
               </Link>
               <p className="lp-footer-brand-desc">
-                Kanakku helps clothing, textile, boutique, and independent retail businesses bill
-                faster, track stock automatically, and grow smarter.
+                A smarter way to manage your shop, simplify daily operations and grow your business.
               </p>
             </div>
 
             <div>
-              <h3 className="lp-footer-heading">Product</h3>
+              <h3 className="lp-footer-heading">Quick Links</h3>
               <ul className="lp-footer-list">
                 <li>
-                  <a href="#features" className="lp-footer-link">
+                  <a href="/#home" className="lp-footer-link">
+                    Home
+                  </a>
+                </li>
+                <li>
+                  <a href="/#features" className="lp-footer-link">
                     Features
                   </a>
                 </li>
                 <li>
-                  <a href="#how-it-works" className="lp-footer-link">
+                  <a href="/#how-it-works" className="lp-footer-link">
                     How It Works
                   </a>
                 </li>
                 <li>
-                  <a href="#pricing" className="lp-footer-link">
+                  <a href="/#pricing" className="lp-footer-link">
                     Pricing
                   </a>
                 </li>
                 <li>
-                  <a href="#faq" className="lp-footer-link">
+                  <a href="/#faq" className="lp-footer-link">
                     FAQ
                   </a>
                 </li>
@@ -490,56 +486,28 @@ const LandingPage = () => {
             </div>
 
             <div>
-              <h3 className="lp-footer-heading">Account</h3>
+              <h3 className="lp-footer-heading">Legal</h3>
               <ul className="lp-footer-list">
-                <li>
-                  <Link to={ONBOARDING_ROUTES.login} className="lp-footer-link">
-                    Login
-                  </Link>
-                </li>
-                <li>
-                  <OnboardingActionButton
-                    kind="register"
-                    className="lp-footer-link"
-                    onPendingOnboarding={setPendingOnboarding}
-                  >
-                    Register
-                  </OnboardingActionButton>
-                </li>
-                <li>
-                  <OnboardingActionButton
-                    kind="startTrial"
-                    className="lp-footer-link"
-                    onPendingOnboarding={setPendingOnboarding}
-                  >
-                    Start Free Trial
-                  </OnboardingActionButton>
-                </li>
+                <li>Terms &amp; Conditions</li>
+                <li>Privacy Policy</li>
+                <li>Refund Policy</li>
               </ul>
             </div>
 
             <div>
-              <h3 className="lp-footer-heading">Policies</h3>
-              <ul className="lp-footer-list">
-                <li>Free core billing at launch</li>
-                <li>14-day trial without a card</li>
-                <li>Shop-configurable optional GST</li>
-                <li>Data preserved across plan changes</li>
-              </ul>
+              <h3 className="lp-footer-heading">Contact</h3>
+              <p className="lp-footer-contact-note">
+                Business email and WhatsApp details will be added later.
+              </p>
             </div>
           </div>
 
           <div className="lp-footer-bottom">
-            <span>© {new Date().getFullYear()} Kanakku. All rights reserved.</span>
-            <span>Grow Your Business Smarter · Retail Billing &amp; Inventory SaaS.</span>
+            <span>© 2026 KANAKKU. All Rights Reserved.</span>
+            <span>Beyond Billing. Built for Business Growth.</span>
           </div>
         </div>
       </footer>
-
-      <OnboardingNoticeModal
-        pendingContext={pendingOnboarding}
-        onClose={() => setPendingOnboarding(null)}
-      />
     </div>
   );
 };

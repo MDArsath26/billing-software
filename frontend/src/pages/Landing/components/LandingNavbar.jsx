@@ -5,7 +5,7 @@ import KanakkuLogo from "../../../components/Brand/KanakkuLogo";
 import { NAV_ITEMS, ONBOARDING_ROUTES } from "../landingConfig";
 import OnboardingActionButton from "./OnboardingActionButton";
 
-const LandingNavbar = ({ onPendingOnboarding }) => {
+const LandingNavbar = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
@@ -43,14 +43,12 @@ const LandingNavbar = ({ onPendingOnboarding }) => {
             <OnboardingActionButton
               kind="register"
               className="lp-btn lp-btn--secondary lp-btn--sm"
-              onPendingOnboarding={onPendingOnboarding}
             >
               Register
             </OnboardingActionButton>
             <OnboardingActionButton
               kind="startTrial"
               className="lp-btn lp-btn--primary lp-btn--sm"
-              onPendingOnboarding={onPendingOnboarding}
             >
               Start Free Trial
               <ArrowRight size={15} aria-hidden="true" />
@@ -94,7 +92,6 @@ const LandingNavbar = ({ onPendingOnboarding }) => {
             <OnboardingActionButton
               kind="register"
               className="lp-btn lp-btn--secondary"
-              onPendingOnboarding={onPendingOnboarding}
               onAfterClick={closeMobile}
             >
               Register
@@ -102,7 +99,6 @@ const LandingNavbar = ({ onPendingOnboarding }) => {
             <OnboardingActionButton
               kind="startTrial"
               className="lp-btn lp-btn--primary"
-              onPendingOnboarding={onPendingOnboarding}
               onAfterClick={closeMobile}
             >
               Start Free Trial
