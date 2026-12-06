@@ -106,7 +106,7 @@ const PricingSection = ({ onPendingOnboarding }) => {
         </div>
 
         <div className="lp-policy-box lp-reveal">
-          <Info size={18} color="#1f8a5b" style={{ flexShrink: 0, marginTop: "2px" }} aria-hidden="true" />
+          <Info size={18} color="#17191F" style={{ flexShrink: 0, marginTop: "2px" }} aria-hidden="true" />
           <p>
             <strong>14-day Premium trial &amp; Free plan policy:</strong> A 14-day Premium trial
             starts automatically once a new shop completes self-service setup—no card required and

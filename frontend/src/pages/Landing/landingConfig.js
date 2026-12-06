@@ -8,84 +8,84 @@ export const ONBOARDING_ROUTES = {
 };
 
 export const NAV_ITEMS = [
-  { label: "Home", href: "#home" },
-  { label: "Features", href: "#features" },
-  { label: "How It Works", href: "#how-it-works" },
-  { label: "Pricing", href: "#pricing" },
+  { label: "Home", href: "/#home" },
+  { label: "Features", href: "/#features" },
+  { label: "How It Works", href: "/#how-it-works" },
+  { label: "Pricing", href: "/#pricing" },
 ];
 
 export const FEATURE_ITEMS = [
   {
     id: "pos-billing",
     icon: "Receipt",
-    tag: "POS & Billing",
-    title: "Create bills with confidence",
+    tag: "POS & New Sale",
+    title: "Fast, organised billing",
     description:
-      "Add products, adjust quantities, and generate clean customer bills from a fast point-of-sale screen built for counter checkouts.",
+      "Create customer bills, process sales and keep everyday transactions organised with a simple POS workflow.",
   },
   {
     id: "products-categories",
     icon: "Tags",
     tag: "Products & Categories",
-    title: "Keep every item organised",
+    title: "Keep your catalogue organised",
     description:
-      "Maintain product details, categories, subcategories, pricing, and retail variants in one structured catalogue.",
+      "Add and organise products and categories so your shop catalogue is easy to manage.",
   },
   {
     id: "inventory-stock",
     icon: "Boxes",
     tag: "Inventory & Stock",
-    title: "Know what is in stock",
+    title: "Stay on top of stock",
     description:
-      "Track stock levels automatically as sales are recorded and surface low-stock items before shelves run dry.",
+      "Track product stock levels and identify low-stock items so you can manage inventory with greater clarity.",
   },
   {
     id: "invoices-records",
     icon: "FileText",
     tag: "Invoices",
-    title: "Find sales records fast",
+    title: "Keep invoice records handy",
     description:
-      "Keep immutable invoice snapshots and transaction history organised for customer service, reprints, and daily reconciliation.",
+      "Create and access organised invoice records for your shop's sales.",
   },
   {
     id: "customer-management",
     icon: "Users",
     tag: "Customers",
-    title: "Keep customer details together",
+    title: "Organise customer details",
     description:
-      "Maintain customer profiles alongside purchase history so repeat visitors and retail regulars are easier to serve.",
+      "Maintain customer information and purchase history in one place for easier day-to-day management.",
   },
   {
     id: "staff-roles",
     icon: "ShieldCheck",
-    tag: "Staff & Roles",
-    title: "Give your team scoped access",
+    tag: "Staff Management",
+    title: "Keep your team organised",
     description:
-      "Support Owners, Managers, and Cashiers with role-based permissions tailored to day-to-day counter operations.",
+      "Manage staff accounts and role-based access according to the permissions enabled for your shop.",
   },
   {
     id: "reports-analytics",
     icon: "BarChart3",
     tag: "Reports & Analytics",
-    title: "Understand shop performance",
+    title: "Understand business performance",
     description:
-      "Review sales summaries, trends, and visual reports without stitching spreadsheets together after closing.",
+      "Review sales summaries and visual reports to get a clearer picture of your shop's business activity.",
   },
   {
     id: "returns",
     icon: "RotateCcw",
     tag: "Returns",
-    title: "Handle exchanges & returns cleanly",
+    title: "Manage returns with ease",
     description:
-      "Keep sales adjustments and returned items traceable within the same billing and stock workflow.",
+      "Keep product returns organised alongside your shop's sales records.",
   },
   {
     id: "shop-settings",
     icon: "SlidersHorizontal",
     tag: "Shop Settings",
-    title: "Configure billing for your shop",
+    title: "Configure your shop",
     description:
-      "Set store profile details and enable or disable shop-level GST treatment depending on how your business bills.",
+      "Manage your shop profile and available business settings from one place.",
   },
 ];
 
@@ -100,38 +100,24 @@ export const WORKFLOW_NODES = [
 export const HOW_IT_WORKS_STEPS = [
   {
     step: "01",
-    title: "Create your account",
+    title: "Create Your Account",
     description:
-      "Choose Register or Start Free Trial and sign up with email + password, phone + password, or Google sign-in.",
+      "Choose Register or Start Free Trial and sign up with Email + password, Phone + password, or Google sign-in, then complete the required verification steps in the approved self-service onboarding flow.",
     badge: "Self-service signup",
   },
   {
     step: "02",
-    title: "Set up your shop",
+    title: "Set Up Your Shop",
     description:
-      "Enter your shop name, retail category, address, contact details, and optional GST preference in one guided form.",
-    badge: "GST optional",
+      "Enter your shop details and complete setup. KANAKKU automatically creates your shop workspace and owner membership, and activates the 14-day Premium trial—no credit card or payment method required.",
+    badge: "No card required",
   },
   {
     step: "03",
-    title: "Automatic workspace & 14-day trial",
+    title: "Start Managing",
     description:
-      "Your isolated shop workspace, owner membership, and 14-day Premium trial activate automatically—no card required.",
-    badge: "Autopilot provisioning",
-  },
-  {
-    step: "04",
-    title: "Add products & issue bills",
-    description:
-      "Organise products and categories, create fast customer bills, and keep inventory updated automatically as sales happen.",
-    badge: "Connected POS",
-  },
-  {
-    step: "05",
-    title: "Track sales & grow calmly",
-    description:
-      "Review invoices, low-stock alerts, and shop reports from your Shop Owner dashboard—and move up a plan only when ready.",
-    badge: "Full visibility",
+      "After provisioning and trial activation, continue to the Shop Owner dashboard. Add products, create bills, track inventory and manage your shop from one platform.",
+    badge: "Ready for billing",
   },
 ];
 
