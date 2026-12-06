@@ -3,7 +3,7 @@ import hmac
 import ipaddress
 import logging
 import secrets
-from datetime import timedelta
+from datetime import timedelta, timezone as dt_timezone
 from typing import Optional
 
 from django.conf import settings
@@ -15,6 +15,7 @@ from django.core.validators import validate_email
 from django.db import IntegrityError, connection, connections, router, transaction
 from django.db.models import F
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from accounts.models import AuthChallengeToken, UserIdentity
 from accounts.services.identity import (
@@ -108,6 +109,14 @@ def set_resend_cooldown(channel: str, target: str) -> None:
         logger.warning("Failed to set resend cooldown cleanly: %s", type(exc).__name__)
 
 
+def clear_resend_cooldown(channel: str, target: str) -> None:
+    key = _resend_cooldown_key(channel, target)
+    try:
+        cache.delete(key)
+    except Exception as exc:
+        logger.warning("Failed to clear resend cooldown cleanly: %s", type(exc).__name__)
+
+
 def is_dispatch_lock_active(channel: str, target: str) -> bool:
     key = _dispatch_lock_key(channel, target)
     try:
@@ -185,12 +194,15 @@ def _release_database_cache_lock(default_cache, key: str, lock_owner: str) -> bo
                 return False
             raw_b64, expires = row
             if expires is not None:
-                if timezone.is_naive(expires) and settings.USE_TZ:
-                    expires_cmp = timezone.make_aware(expires, timezone.utc)
-                else:
-                    expires_cmp = expires
-                if expires_cmp <= now:
-                    return False
+                if isinstance(expires, str):
+                    expires = parse_datetime(expires)
+                if expires is not None:
+                    if timezone.is_naive(expires) and settings.USE_TZ:
+                        expires_cmp = timezone.make_aware(expires, dt_timezone.utc)
+                    else:
+                        expires_cmp = expires
+                    if expires_cmp <= now:
+                        return False
             try:
                 b64_data = base64.b64decode(raw_b64.encode("ascii") if isinstance(raw_b64, str) else raw_b64)
                 stored_owner = pickle.loads(b64_data)
@@ -736,13 +748,15 @@ def verify_initial_registration_challenge(
     *, channel: str, target: str, otp: str
 ) -> tuple[AuthChallengeToken, UserIdentity]:
     """Verify a 6-digit OTP exclusively for initial unverified signup activation."""
-    return _execute_otp_verification(
+    challenge, identity = _execute_otp_verification(
         channel=channel,
         target=target,
         otp=otp,
         expected_user_id=None,
         require_unverified_initial=True,
     )
+    clear_resend_cooldown(channel, target)
+    return challenge, identity
 
 
 def verify_secondary_contact_challenge(

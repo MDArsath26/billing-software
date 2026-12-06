@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import get_connection, send_mail
 from django.utils.module_loading import import_string
 
 logger = logging.getLogger(__name__)
@@ -19,16 +19,73 @@ class DeliveryResult:
 
 
 def is_email_delivery_configured() -> bool:
-    backend = getattr(settings, "EMAIL_BACKEND", "") or ""
+    backend = (getattr(settings, "EMAIL_BACKEND", "") or "").strip()
     if not backend:
         return False
     if backend == "django.core.mail.backends.smtp.EmailBackend":
+        host = (getattr(settings, "EMAIL_HOST", "") or "").strip()
+        try:
+            port = int(getattr(settings, "EMAIL_PORT", 0) or 0)
+        except (TypeError, ValueError):
+            port = 0
+        if not host or port <= 0:
+            return False
+        if bool(getattr(settings, "EMAIL_USE_TLS", False)) and bool(
+            getattr(settings, "EMAIL_USE_SSL", False)
+        ):
+            return False
+        if getattr(settings, "EMAIL_ALLOW_UNAUTHENTICATED_SMTP", False):
+            return True
         return bool(
             (getattr(settings, "EMAIL_HOST_USER", "") or "").strip()
             and (getattr(settings, "EMAIL_HOST_PASSWORD", "") or "").strip()
         )
     # Non-SMTP backends (e.g. locmem, custom HTTP API backend) are explicitly configured.
     return backend != "django.core.mail.backends.dummy.EmailBackend"
+
+
+def check_smtp_connection(*, verify_connection: bool = False) -> dict:
+    """Inspect email backend config and optionally test SMTP handshake without logging secrets."""
+    backend = (getattr(settings, "EMAIL_BACKEND", "") or "").strip()
+    host = (getattr(settings, "EMAIL_HOST", "") or "").strip()
+    port = getattr(settings, "EMAIL_PORT", None)
+    use_tls = bool(getattr(settings, "EMAIL_USE_TLS", False))
+    use_ssl = bool(getattr(settings, "EMAIL_USE_SSL", False))
+    configured = is_email_delivery_configured()
+
+    report = {
+        "configured": configured,
+        "backend": backend or "unset",
+        "host": host or "unset",
+        "port": port,
+        "use_tls": use_tls,
+        "use_ssl": use_ssl,
+        "has_username": bool((getattr(settings, "EMAIL_HOST_USER", "") or "").strip()),
+        "has_password": bool((getattr(settings, "EMAIL_HOST_PASSWORD", "") or "").strip()),
+        "default_from_email": (getattr(settings, "DEFAULT_FROM_EMAIL", "") or "").strip(),
+        "reachable": None,
+        "error_type": None,
+        "smtp_code": None,
+    }
+    if not configured or not verify_connection:
+        return report
+
+    conn = None
+    try:
+        conn = get_connection(fail_silently=False)
+        opened = conn.open()
+        report["reachable"] = bool(opened) if opened is not None else True
+    except Exception as exc:
+        report["reachable"] = False
+        report["error_type"] = type(exc).__name__
+        report["smtp_code"] = getattr(exc, "smtp_code", None)
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+    return report
 
 
 def send_email_challenge(
@@ -48,7 +105,7 @@ def send_email_challenge(
             detail="Email delivery is not configured on this environment.",
         )
 
-    from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@example.com")
+    from_email = (getattr(settings, "DEFAULT_FROM_EMAIL", "") or "").strip() or "noreply@example.com"
     try:
         send_mail(
             subject=subject,
@@ -65,7 +122,13 @@ def send_email_challenge(
             detail="Email dispatched.",
         )
     except Exception as exc:
-        logger.error("Email delivery failed (%s): %s", type(exc).__name__, exc)
+        logger.error(
+            "Email delivery failed (exc=%s, smtp_code=%s, host=%s, port=%s)",
+            type(exc).__name__,
+            getattr(exc, "smtp_code", None),
+            getattr(settings, "EMAIL_HOST", ""),
+            getattr(settings, "EMAIL_PORT", ""),
+        )
         return DeliveryResult(
             channel="EMAIL",
             configured=True,
