@@ -289,14 +289,18 @@ class IdentityAndMultiLoginTests(APITestCase):
             {
                 "id": user_no_store.id,
                 "username": "usr_nostore",
+                "full_name": "usr_nostore",
                 "email": "nostore@shop.com",
                 "email_verified": True,
                 "phone": None,
                 "phone_verified": False,
+                "google_linked": False,
+                "has_usable_password": True,
                 "has_store": False,
                 "stores": [],
                 "active_store_id": None,
                 "role": None,
+                "permissions": [],
                 "requires_shop_setup": True,
             },
         )

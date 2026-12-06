@@ -78,3 +78,15 @@ The original 30-task / 34h 30m baseline covered SM1–SM8 only. SM9 is newly app
 
 ## Dependencies
 SM1 precedes tenant middleware. SM2, SM3, SM5 and SM8 are prerequisites for safely exposing SM9 to public users. SM9 must be completed and security-tested before Register / Start Free Trial CTAs are enabled publicly. SM2 and SM3 precede real multi-shop onboarding. SM5 should be integrated with stock, invoice and admin mutations from the start. SM4 can be implemented behind a disabled monetization switch.
+
+## Completion Status (Updated 2026-12-06)
+- **SM1 Tenant & Membership Foundation:** Completed (`Store`, `StoreMembership`, `TenantScopingMiddleware`, server-side `X-Tenant-ID` membership enforcement).
+- **SM2 RBAC & Security Controls:** Completed (`ROLE_PERMISSION_MATRIX` across `OWNER`, `MANAGER`, `CASHIER` in `backend/accounts/permissions.py` + DRF permission classes + Super Admin strict separation).
+- **SM3 Plans, Trials & Entitlements:** Completed (`GET /api/auth/entitlements/`, `GET /api/public/plans/`, 14-day trial policy, `ENFORCE_SUBSCRIPTION_LIMITS=False` free-core launch toggle).
+- **SM4 Monetization Readiness:** Completed at schema/config level behind inactive payment collection.
+- **SM5 Audit Logging, Correlation & Idempotency:** Completed (`RequestCorrelationMiddleware`, `correlation_id` on `PlatformAuditLog`, `IdempotencyRecord` 24h TTL unique composite index in `backend/config/idempotency.py`).
+- **SM6 Data Architecture & Operations Docs:** Completed (`dev_docs/OPERATIONS_AND_BACKUP_RUNBOOK.md`).
+- **SM7 Notifications & Communications:** Completed (`StoreNotification`, `/api/notifications/`, non-blocking `notify_store_owner` & `dispatch_verification_challenge`, frontend bell drawer).
+- **SM8 Reliability & Operations:** Completed (`/api/health/`, `/api/health/ready/`, structured `LOGGING`, `backend/scripts/backup_restore.py` verified against isolated test DB).
+- **SM9 Public Self-Service Registration & Provisioning:** Completed (`backend/accounts/services/registration.py`, `challenges.py`, `google_oauth.py`, `onboarding.py`, `views_onboarding.py`, `cleanup_expired_auth_challenges`, `process_trial_expiries`, frontend `/register`, `/shop-setup`, landing CTAs).
+- **Deviation / Staging Note:** External SMS gateway and production Google OAuth client secrets remain environment-configured; PostgreSQL concurrency stress testing requires staging PostgreSQL.

@@ -1,127 +1,235 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Search, Eye, FileText, Trash2 } from "lucide-react";
+import { Eye, Plus, RotateCcw, Search } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
 import api from "../../services/api";
-import "../Products/Products.css"; // Reuse common styles
+import "../Products/Products.css";
 import "./Sales.css";
 
 const InvoiceList = () => {
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission("invoices.create");
+
+  const [tab, setTab] = useState("invoices"); // invoices | returns
   const [invoices, setInvoices] = useState([]);
+  const [returnsList, setReturnsList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
 
-  const fetchInvoices = async () => {
+  const loadData = useCallback(async () => {
+    setLoading(true);
     try {
-      const response = await api.get("/api/invoices/");
-      setInvoices(response.data);
-    } catch (error) {
-      console.error("Error fetching invoices:", error);
+      const [invRes, retRes] = await Promise.all([
+        api.get("/api/invoices/", {
+          params: statusFilter !== "ALL" ? { status: statusFilter } : {},
+        }),
+        api.get("/api/invoices/returns/"),
+      ]);
+      setInvoices(invRes.data);
+      setReturnsList(retRes.data);
+    } catch {
+      // Handled gracefully
     } finally {
       setLoading(false);
     }
-  };
+  }, [statusFilter]);
 
   useEffect(() => {
-    fetchInvoices();
-  }, []);
+    loadData();
+  }, [loadData]);
 
-  const handleDelete = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this invoice?")) return;
-    try {
-        await api.delete(`/api/invoices/${id}/`);
-        setInvoices(invoices.filter(inv => inv.id !== id));
-    } catch (error) {
-        console.error("Error deleting invoice:", error);
-        alert("Failed to delete invoice");
-    }
+  const filteredInvoices = invoices.filter((inv) => {
+    const q = searchTerm.toLowerCase();
+    return (
+      inv.invoice_no.toLowerCase().includes(q) ||
+      (inv.customer_name && inv.customer_name.toLowerCase().includes(q)) ||
+      (inv.customer_phone && inv.customer_phone.includes(q))
+    );
+  });
+
+  const statusPillClass = (st) => {
+    if (st === "CANCELLED") return "kn-pill kn-pill--danger";
+    if (st === "RETURNED" || st === "PARTIALLY_RETURNED") return "kn-pill kn-pill--warning";
+    return "kn-pill kn-pill--success";
   };
-
-  const filteredInvoices = invoices.filter(
-    (inv) =>
-      inv.invoice_no.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (inv.customer_name && inv.customer_name.toLowerCase().includes(searchTerm.toLowerCase()))
-  );
 
   return (
     <div className="page-container">
-      <div className="page-header">
-        <h1>Sales & Invoices</h1>
-        <Link to="/sales/new" className="btn btn-primary">
-          <Plus size={18} />
-          <span>New Invoice</span>
-        </Link>
-      </div>
+      <div className="page-header flex-wrap gap-3">
+        <div>
+          <h1>Sales, Invoices &amp; Returns</h1>
+          <p className="text-sm text-gray-500">
+            Immutable financial invoices, credit notes, and print history
+          </p>
+        </div>
 
-      <div className="table-controls">
-        <div className="search-wrapper">
-          <Search size={18} className="search-icon" />
-          <input
-            type="text"
-            placeholder="Search invoices..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className={`btn ${tab === "invoices" ? "btn-primary" : "btn-secondary"}`}
+            onClick={() => setTab("invoices")}
+          >
+            Invoices ({invoices.length})
+          </button>
+          <button
+            type="button"
+            className={`btn ${tab === "returns" ? "btn-primary" : "btn-secondary"}`}
+            onClick={() => setTab("returns")}
+          >
+            <RotateCcw size={15} />
+            <span>Returns &amp; Credit Notes ({returnsList.length})</span>
+          </button>
+          {canCreate && (
+            <Link to="/sales/new" className="btn btn-gold">
+              <Plus size={18} />
+              <span>New POS Bill</span>
+            </Link>
+          )}
         </div>
       </div>
 
-      <div className="card">
-        {loading ? (
-          <div className="loading-state">Loading invoices...</div>
-        ) : (
+      {tab === "invoices" ? (
+        <>
+          <div className="table-controls flex-wrap gap-3">
+            <div className="search-wrapper">
+              <Search size={18} className="search-icon" />
+              <input
+                type="text"
+                placeholder="Search invoice #, customer, or phone..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              style={{ width: "auto", minWidth: "180px" }}
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="COMPLETED">Completed</option>
+              <option value="PARTIALLY_RETURNED">Partially Returned</option>
+              <option value="RETURNED">Returned</option>
+              <option value="CANCELLED">Cancelled</option>
+            </select>
+          </div>
+
+          <div className="card">
+            {loading ? (
+              <div className="p-6 text-center text-gray-500">Loading invoices...</div>
+            ) : (
+              <div className="table-responsive">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Invoice #</th>
+                      <th>Customer</th>
+                      <th>Status</th>
+                      <th>Payment</th>
+                      <th>Total</th>
+                      <th>View / Return</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredInvoices.length > 0 ? (
+                      filteredInvoices.map((inv) => (
+                        <tr key={inv.id}>
+                          <td className="text-xs text-gray-500">
+                            {new Date(inv.created_at).toLocaleDateString()}
+                          </td>
+                          <td className="font-semibold tabular-nums">{inv.invoice_no}</td>
+                          <td>
+                            <div>{inv.customer_name || "Walk-in"}</div>
+                            {inv.customer_phone && (
+                              <div className="text-xs text-gray-500">{inv.customer_phone}</div>
+                            )}
+                          </td>
+                          <td>
+                            <span className={statusPillClass(inv.status)}>
+                              {inv.status || "COMPLETED"}
+                            </span>
+                          </td>
+                          <td>
+                            <span className="kn-pill kn-pill--neutral">{inv.payment_method}</span>
+                          </td>
+                          <td className="font-bold tabular-nums">
+                            ₹{parseFloat(inv.total).toFixed(2)}
+                          </td>
+                          <td>
+                            <Link
+                              to={`/sales/${inv.id}`}
+                              className="btn btn-secondary btn-sm"
+                              title="View, Print, or Process Return"
+                            >
+                              <Eye size={14} />
+                              <span>Open</span>
+                            </Link>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={7} className="text-center p-6 text-gray-500">
+                          No invoices found
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
+      ) : (
+        <div className="card">
           <div className="table-responsive">
             <table className="data-table">
               <thead>
                 <tr>
                   <th>Date</th>
+                  <th>Credit Note #</th>
                   <th>Invoice #</th>
-                  <th>Customer</th>
-                  <th>Total</th>
-                  <th>Payment</th>
-                  <th>Actions</th>
+                  <th>Type</th>
+                  <th>Reason</th>
+                  <th>Refund</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredInvoices.length > 0 ? (
-                  filteredInvoices.map((inv) => (
-                    <tr key={inv.id}>
-                      <td>{new Date(inv.created_at).toLocaleDateString()}</td>
-                      <td className="font-medium">{inv.invoice_no}</td>
-                      <td>{inv.customer_name || "N/A"}</td>
-                      <td className="font-bold">₹{parseFloat(inv.total).toFixed(2)}</td>
+                {returnsList.length > 0 ? (
+                  returnsList.map((ret) => (
+                    <tr key={ret.id}>
+                      <td className="text-xs text-gray-500">
+                        {ret.created_at ? new Date(ret.created_at).toLocaleDateString() : "-"}
+                      </td>
+                      <td className="font-semibold">{ret.return_no}</td>
                       <td>
-                        <span className="badge badge-neutral">
-                          {inv.payment_method}
-                        </span>
+                        <Link to={`/sales/${ret.invoice_id}`} className="text-blue-600 font-medium">
+                          {ret.invoice_no}
+                        </Link>
                       </td>
                       <td>
-                        <div className="action-buttons">
-                          <Link to={`/sales/${inv.id}`} className="btn-icon" title="View">
-                            <Eye size={16} />
-                          </Link>
-                          {/* Add Delete Button */}
-                          <button 
-                            className="btn-icon delete-btn" 
-                            onClick={() => handleDelete(inv.id)}
-                            title="Delete"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
+                        <span className="kn-pill kn-pill--warning">{ret.return_type}</span>
+                      </td>
+                      <td className="text-sm">{ret.reason}</td>
+                      <td className="font-bold text-red-500 tabular-nums">
+                        -₹{parseFloat(ret.total_refund).toFixed(2)}
                       </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="6" className="text-center">
-                      No invoices found
+                    <td colSpan={6} className="text-center p-6 text-gray-500">
+                      No returns or cancellations recorded yet.
                     </td>
                   </tr>
                 )}
               </tbody>
             </table>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 };

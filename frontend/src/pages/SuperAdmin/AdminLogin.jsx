@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, Lock, Mail, ShieldCheck } from "lucide-react";
+import KanakkuLogo from "../../components/Brand/KanakkuLogo";
 import adminApi, {
   ADMIN_STORAGE_KEYS,
   getAdminSessionUser,
@@ -49,11 +50,14 @@ const AdminLogin = () => {
     <div className="sa-root sa-login-page">
       <div className="sa-login-card">
         <div className="sa-login-brand">
+          <div style={{ display: "flex", justifyContent: "center", marginBottom: "0.9rem" }}>
+            <KanakkuLogo dark subtitle="Grow Your Business Smarter" />
+          </div>
           <div className="sa-login-badge">
             <ShieldCheck size={14} />
-            <span>Antigravity SaaS</span>
+            <span>Kanakku Platform Control</span>
           </div>
-          <h1>Platform Super Admin Portal</h1>
+          <h1>Super Admin Portal</h1>
           <p>Sign in with your internal administrator credentials</p>
         </div>
 
@@ -83,7 +87,7 @@ const AdminLogin = () => {
                 name="username"
                 type="text"
                 autoComplete="username"
-                placeholder="admin@platform.com"
+                placeholder="admin@kanakku.in"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 style={{ paddingLeft: "2.4rem" }}

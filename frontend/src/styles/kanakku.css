@@ -1,0 +1,285 @@
+/* ==========================================================================
+   KANAKKU DESIGN SYSTEM — BRAND TOKENS & SHARED UI PRIMITIVES
+   Derived from KANAKKU Premium Fintech Brand Logo:
+   Obsidian Carbon + Fintech Gold (#F5A623) + Electric Cyan Blue (#0EA5E9)
+   ========================================================================== */
+
+:root {
+  --kn-obsidian: #0a0d12;
+  --kn-obsidian-2: #121722;
+  --kn-obsidian-3: #1b2232;
+  --kn-gold: #f5a623;
+  --kn-gold-light: #fbbf24;
+  --kn-gold-soft: rgba(245, 166, 35, 0.14);
+  --kn-blue: #0ea5e9;
+  --kn-blue-deep: #2563eb;
+  --kn-blue-soft: rgba(14, 165, 233, 0.14);
+  --kn-emerald: #10b981;
+  --kn-emerald-soft: rgba(16, 185, 129, 0.12);
+  --kn-red: #ef4444;
+  --kn-red-soft: rgba(239, 68, 68, 0.12);
+  --kn-canvas: #f4f7fb;
+  --kn-surface: #ffffff;
+  --kn-border: #e2e8f0;
+  --kn-ink: #0f172a;
+  --kn-muted: #64748b;
+  --kn-radius: 12px;
+  --kn-shadow: 0 4px 20px -4px rgba(10, 13, 18, 0.06);
+}
+
+.kn-brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.kn-brand-thumb {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0a0d12;
+  border: 1px solid rgba(245, 166, 35, 0.35);
+  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.18);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kn-brand-thumb img {
+  width: 175%;
+  height: 175%;
+  object-fit: cover;
+  object-position: 22% 48%;
+}
+
+.kn-brand-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  min-width: 0;
+}
+
+.kn-brand-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  background: linear-gradient(90deg, #f8fafc 0%, #fbbf24 55%, #38bdf8 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.kn-brand-lockup--light .kn-brand-title {
+  background: linear-gradient(90deg, #0f172a 0%, #2563eb 65%, #d97706 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.kn-brand-sub {
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: #94a3b8;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kn-brand-lockup--light .kn-brand-sub {
+  color: #64748b;
+}
+
+.kn-logo-hero {
+  width: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(245, 166, 35, 0.25);
+  box-shadow: 0 24px 50px -12px rgba(0, 0, 0, 0.6);
+  background: #0a0d12;
+}
+
+.kn-logo-hero-img {
+  width: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clean utility helpers used across Shop Owner pages (no Tailwind runtime dependency) */
+.flex { display: flex; }
+.flex-col { flex-direction: column; }
+.flex-row { display: flex; flex-direction: row; align-items: center; }
+.flex-wrap { flex-wrap: wrap; }
+.flex-1 { flex: 1; }
+.items-center { align-items: center; }
+.items-start { align-items: flex-start; }
+.justify-between { justify-content: space-between; }
+.justify-end { justify-content: flex-end; }
+.justify-center { justify-content: center; }
+.gap-1 { gap: 0.25rem; }
+.gap-2 { gap: 0.5rem; }
+.gap-3 { gap: 0.75rem; }
+.gap-4 { gap: 1rem; }
+.grid { display: grid; }
+.grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.p-1 { padding: 0.25rem; }
+.p-2 { padding: 0.5rem; }
+.p-3 { padding: 0.75rem; }
+.p-4 { padding: 1rem; }
+.p-6 { padding: 1.5rem; }
+.px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
+.px-3 { padding-left: 0.75rem; padding-right: 0.75rem; }
+.py-1 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+.py-4 { padding-top: 1rem; padding-bottom: 1rem; }
+.py-12 { padding-top: 3rem; padding-bottom: 3rem; }
+.mb-0 { margin-bottom: 0; }
+.mb-1 { margin-bottom: 0.25rem; }
+.mb-2 { margin-bottom: 0.5rem; }
+.mb-3 { margin-bottom: 0.75rem; }
+.mb-4 { margin-bottom: 1rem; }
+.mb-6 { margin-bottom: 1.5rem; }
+.mt-1 { margin-top: 0.25rem; }
+.mt-2 { margin-top: 0.5rem; }
+.mt-4 { margin-top: 1rem; }
+.mt-6 { margin-top: 1.5rem; }
+.m-4 { margin: 1rem; }
+.w-full { width: 100%; }
+.w-24 { width: 6rem; }
+.w-80 { width: 20rem; }
+.h-64 { height: 16rem; }
+.h-80 { height: 20rem; }
+.text-xs { font-size: 0.75rem; }
+.text-sm { font-size: 0.875rem; }
+.text-lg { font-size: 1.125rem; }
+.text-xl { font-size: 1.25rem; }
+.font-medium { font-weight: 500; }
+.font-semibold { font-weight: 600; }
+.font-bold { font-weight: 700; }
+.text-center { text-align: center; }
+.text-right { text-align: right; }
+.text-gray-400 { color: #94a3b8; }
+.text-gray-500 { color: #64748b; }
+.text-gray-600 { color: #475569; }
+.text-blue-600 { color: #0ea5e9; }
+.text-green-600 { color: #059669; }
+.text-green-700 { color: #047857; }
+.text-red-500 { color: #ef4444; }
+.text-red-700 { color: #b91c1c; }
+.text-orange-500 { color: #f59e0b; }
+.bg-white { background-color: #ffffff; }
+.bg-gray-50 { background-color: #f8fafc; }
+.bg-gray-100 { background-color: #f1f5f9; }
+.bg-green-100 { background-color: #dcfce7; }
+.bg-red-100 { background-color: #fee2e2; }
+.bg-blue-600 { background-color: #0ea5e9; }
+.border { border: 1px solid #e2e8f0; }
+.border-t { border-top: 1px solid #e2e8f0; }
+.border-b { border-bottom: 1px solid #e2e8f0; }
+.rounded { border-radius: 0.5rem; }
+.rounded-full { border-radius: 9999px; }
+.shadow-sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05); }
+.shadow-lg { box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14); }
+.whitespace-nowrap { white-space: nowrap; }
+.overflow-x-auto { overflow-x: auto; }
+.overflow-y-auto { overflow-y: auto; }
+.relative { position: relative; }
+.absolute { position: absolute; }
+.fixed { position: fixed; }
+.inset-0 { top: 0; right: 0; bottom: 0; left: 0; }
+.z-10 { z-index: 10; }
+.z-50 { z-index: 50; }
+.cursor-pointer { cursor: pointer; }
+.select-none { user-select: none; }
+.space-y-2 > * + * { margin-top: 0.5rem; }
+.pl-8 { padding-left: 2rem; }
+.max-h-48 { max-height: 12rem; }
+
+@media (max-width: 768px) {
+  .grid-cols-2, .grid-cols-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Status Pills & Badges */
+.kn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.65rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.kn-pill--success { background: #dcfce7; color: #047857; }
+.kn-pill--warning { background: #fef3c7; color: #b45309; }
+.kn-pill--danger { background: #fee2e2; color: #b91c1c; }
+.kn-pill--info { background: #e0f2fe; color: #0369a1; }
+.kn-pill--neutral { background: #f1f5f9; color: #475569; }
+.kn-pill--gold { background: rgba(245, 166, 35, 0.16); color: #b45309; border: 1px solid rgba(245, 166, 35, 0.35); }
+
+/* Modals */
+.kn-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 13, 18, 0.62);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 80;
+}
+
+.kn-modal {
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 24px 60px rgba(10, 13, 18, 0.25);
+  width: 100%;
+  max-width: 560px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 1.5rem;
+}
+
+.kn-modal--lg {
+  max-width: 740px;
+}
+
+.kn-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.kn-modal-header h2, .kn-modal-header h3 {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.kn-alert {
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.kn-alert--success { background: #dcfce7; color: #065f46; border: 1px solid #a7f3d0; }
+.kn-alert--error { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+.kn-alert--warning { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+.kn-alert--info { background: #e0f2fe; color: #075985; border: 1px solid #bae6fd; }

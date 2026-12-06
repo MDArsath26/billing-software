@@ -67,3 +67,13 @@ The original 27-task / 32-hour baseline must be re-estimated after replacing man
 
 ## Out of scope
 Shop-level POS, product editing, stock operations and invoice creation belong to the Shop Owner portal. Subscription payment processing is a later phase and must not be activated merely because plan-management screens exist.
+
+## Completion Status (Updated 2026-12-06)
+- **ADM-M1 Super Admin Portal Shell & KPI Dashboard:** Completed with Kanakku branding (`AdminLayout`, `AdminLogin`, `SuperAdmin.css`, KPI metrics).
+- **ADM-M2 Tenant Directory & Store Oversight:** Completed (`ShopManagement` directory, search/filter, tenant detail inspection).
+- **ADM-M3 Manual Store Provisioning Retired (`SM9` Alignment):** `POST /api/admin/shops/` returns `405 Method Not Allowed`; manual `Create New Shop` modal/button removed from `ShopManagement.jsx`; self-service signup stores appear automatically in the directory.
+- **ADM-M4 Store Lifecycle Controls:** Completed (activate, suspend, reinstate, trial/plan overrides with mandatory audit logging).
+- **ADM-M5 Subscription Plans & Pricing Management:** Completed (`SubscriptionPlan` CRUD and public pricing config; paid transaction processing stays inactive).
+- **ADM-M6 Feature & Usage Management:** Completed (plan entitlements & configurable flags with `ENFORCE_SUBSCRIPTION_LIMITS=False`).
+- **ADM-M7 Platform Audit & Support:** Completed (`PlatformAuditLog` viewer with `correlation_id`, plus `SupportRequest` queue `/api/admin/support-tickets/` and `/super-admin/support` UI without tenant impersonation).
+- **ADM-M8 Platform Settings:** Completed (`PlatformConfig` toggle for `allow_new_registrations`, `maintenance_mode`, banners, and audited changes).

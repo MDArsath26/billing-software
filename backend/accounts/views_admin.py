@@ -264,6 +264,7 @@ def _serialize_audit_log(log: PlatformAuditLog) -> dict:
         "before_state": log.before_state or {},
         "after_state": log.after_state or {},
         "ip_address": log.ip_address,
+        "correlation_id": getattr(log, "correlation_id", "") or "",
         "created_at": log.created_at.isoformat() if log.created_at else None,
     }
 

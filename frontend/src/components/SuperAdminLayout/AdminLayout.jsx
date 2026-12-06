@@ -5,6 +5,7 @@ import {
   CreditCard,
   FileClock,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Menu,
   Settings,
@@ -12,6 +13,7 @@ import {
   Store,
   X,
 } from "lucide-react";
+import KanakkuLogo from "../Brand/KanakkuLogo";
 import {
   clearAdminSession,
   getAdminSessionUser,
@@ -20,8 +22,9 @@ import "../../pages/SuperAdmin/SuperAdmin.css";
 
 const NAV_ITEMS = [
   { to: "/super-admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/super-admin/shops", label: "Shops", icon: Store },
+  { to: "/super-admin/shops", label: "Shops Directory", icon: Store },
   { to: "/super-admin/plans", label: "Plans & Matrix", icon: CreditCard },
+  { to: "/super-admin/support", label: "Support Queue", icon: LifeBuoy },
   { to: "/super-admin/audit", label: "Audit Trail", icon: FileClock },
   { to: "/super-admin/settings", label: "Platform Settings", icon: Settings },
 ];
@@ -41,13 +44,7 @@ const AdminLayout = () => {
       <aside className={`sa-sidebar ${sidebarOpen ? "open" : ""}`}>
         <div>
           <div className="sa-sidebar-header">
-            <div className="sa-brand-icon">
-              <ShieldCheck size={20} />
-            </div>
-            <div className="sa-brand-text">
-              <h2>ANTIGRAVITY</h2>
-              <span>Super Admin</span>
-            </div>
+            <KanakkuLogo dark subtitle="Super Admin" />
             <button
               type="button"
               className="sa-mobile-menu-btn"
@@ -90,7 +87,7 @@ const AdminLayout = () => {
             }}
           >
             <Activity size={14} color="#10b981" />
-            <span>Platform Control Plane</span>
+            <span>Kanakku Control Plane</span>
           </div>
           <button
             type="button"
@@ -123,13 +120,13 @@ const AdminLayout = () => {
                 letterSpacing: "0.03em",
               }}
             >
-              INTERNAL SAAS ADMINISTRATION
+              KANAKKU SAAS PLATFORM ADMINISTRATION
             </span>
           </div>
 
           <div className="sa-topbar-right">
             <div className="sa-admin-pill">
-              <ShieldCheck size={15} color="#a5b4fc" />
+              <ShieldCheck size={15} color="#f5a623" />
               <span>
                 Admin: <strong style={{ color: "#f1f5f9" }}>{adminUser?.username || "SuperAdmin"}</strong>
               </span>

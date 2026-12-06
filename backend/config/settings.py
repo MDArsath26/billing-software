@@ -117,6 +117,7 @@ INSTALLED_APPS = [
 # Middleware
 # ------------------------
 MIDDLEWARE = [
+    "config.middleware.RequestCorrelationMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.middleware.security.SecurityMiddleware",
@@ -244,9 +245,11 @@ CORS_ALLOW_HEADERS = [
     "authorization",
     "content-type",
     "dnt",
+    "idempotency-key",
     "origin",
     "user-agent",
     "x-csrftoken",
+    "x-request-id",
     "x-requested-with",
     "x-tenant-id",
 ]
@@ -279,6 +282,49 @@ EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD")
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "noreply@example.com")
 ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", EMAIL_HOST_USER or "admin@example.com")
 SMS_DELIVERY_PROVIDER = os.getenv("SMS_DELIVERY_PROVIDER") or None
+
+# ------------------------
+# Phase 2B / 2C Self-Service Onboarding, OTP, Google OAuth & Entitlements
+# ------------------------
+GOOGLE_OAUTH_CLIENT_ID = (os.getenv("GOOGLE_OAUTH_CLIENT_ID") or "").strip()
+GOOGLE_OAUTH_ALLOWED_CLIENT_IDS = [
+    cid.strip()
+    for cid in (os.getenv("GOOGLE_OAUTH_ALLOWED_CLIENT_IDS") or "").split(",")
+    if cid.strip()
+]
+if GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_ID not in GOOGLE_OAUTH_ALLOWED_CLIENT_IDS:
+    GOOGLE_OAUTH_ALLOWED_CLIENT_IDS.insert(0, GOOGLE_OAUTH_CLIENT_ID)
+
+OTP_EMAIL_TTL_MINUTES = int(os.getenv("OTP_EMAIL_TTL_MINUTES", "10"))
+OTP_PHONE_TTL_MINUTES = int(os.getenv("OTP_PHONE_TTL_MINUTES", "5"))
+OTP_RESEND_COOLDOWN_SECONDS = int(os.getenv("OTP_RESEND_COOLDOWN_SECONDS", "60"))
+OTP_DISPATCH_LOCK_TTL_SECONDS = int(os.getenv("OTP_DISPATCH_LOCK_TTL_SECONDS", "30"))
+GOOGLE_NONCE_TTL_SECONDS = int(os.getenv("GOOGLE_NONCE_TTL_SECONDS", "300"))
+TRIAL_DURATION_DAYS = int(os.getenv("TRIAL_DURATION_DAYS", "14"))
+ENFORCE_SUBSCRIPTION_LIMITS = os.getenv("ENFORCE_SUBSCRIPTION_LIMITS", "False").lower() == "true"
+
+# ------------------------
+# Structured Logging (SM8)
+# ------------------------
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "structured": {
+            "format": "[%(asctime)s] %(levelname)s %(name)s: %(message)s",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "structured",
+        },
+    },
+    "root": {
+        "handlers": ["console"],
+        "level": os.getenv("LOG_LEVEL", "INFO"),
+    },
+}
 
 # ------------------------
 # Cache & Shared Rate Limiting

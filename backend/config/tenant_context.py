@@ -5,6 +5,9 @@ from typing import Optional
 _current_tenant: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar(
     "current_tenant", default=None
 )
+_correlation_id: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar(
+    "correlation_id", default=None
+)
 
 
 def set_current_tenant(tenant_id: Optional[str]) -> None:
@@ -17,6 +20,18 @@ def get_current_tenant() -> Optional[str]:
 
 def clear_current_tenant() -> None:
     _current_tenant.set(None)
+
+
+def set_correlation_id(cid: Optional[str]) -> None:
+    _correlation_id.set(str(cid) if cid else None)
+
+
+def get_correlation_id() -> Optional[str]:
+    return _correlation_id.get()
+
+
+def clear_correlation_id() -> None:
+    _correlation_id.set(None)
 
 
 @contextmanager

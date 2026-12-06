@@ -15,10 +15,12 @@ from tenants.views_admin import (
     AdminPlatformSettingsAPIView,
     AdminShopAssignPlanAPIView,
     AdminShopDetailAPIView,
-    AdminShopListCreateAPIView,
+    AdminShopListAPIView,
     AdminShopOverridesAPIView,
     AdminShopSlugCheckAPIView,
     AdminShopStatusAPIView,
+    AdminSupportRequestListAPIView,
+    AdminSupportRequestResolveAPIView,
     AdminSystemHealthAPIView,
 )
 
@@ -31,10 +33,13 @@ urlpatterns = [
     # Dashboard & System Health (ADM-M2)
     path("dashboard/stats/", AdminDashboardStatsAPIView.as_view(), name="admin_dashboard_stats"),
     path("system/health/", AdminSystemHealthAPIView.as_view(), name="admin_system_health"),
-    # Shops & Lifecycle (ADM-M3, ADM-M5)
+    # Shops & Lifecycle (ADM-M3, ADM-M4 — manual shop creation retired)
     path("shops/check-slug/", AdminShopSlugCheckAPIView.as_view(), name="admin_shop_check_slug"),
-    path("shops/", AdminShopListCreateAPIView.as_view(), name="admin_shop_list_create"),
+    path("shops/", AdminShopListAPIView.as_view(), name="admin_shop_list"),
     path("shops/<str:shop_id>/", AdminShopDetailAPIView.as_view(), name="admin_shop_detail"),
+    # Support Tickets (ADM-M7)
+    path("support-tickets/", AdminSupportRequestListAPIView.as_view(), name="admin_support_tickets"),
+    path("support-tickets/<str:ticket_id>/", AdminSupportRequestResolveAPIView.as_view(), name="admin_support_ticket_resolve"),
     path("shops/<str:shop_id>/status/", AdminShopStatusAPIView.as_view(), name="admin_shop_status"),
     path(
         "shops/<str:shop_id>/assign-plan/",

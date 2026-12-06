@@ -233,10 +233,12 @@ class SuperAdminBootstrapTests(APITestCase):
             self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
             self.assertEqual(User.objects.filter(is_superuser=True).count(), 1)
 
-    def test_public_registration_endpoint_does_not_exist(self):
-        for path in ("/api/auth/register/", "/api/auth/signup/", "/api/admin/auth/register/"):
+    def test_legacy_signup_and_admin_register_endpoints_do_not_exist(self):
+        for path in ("/api/auth/signup/", "/api/admin/auth/register/"):
             resp = self.client.post(path, {}, format="json")
             self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+        reg_resp = self.client.post("/api/auth/register/", {}, format="json")
+        self.assertEqual(reg_resp.status_code, status.HTTP_400_BAD_REQUEST)
 
     @patch("accounts.views_admin.record_platform_audit")
     @patch("accounts.services.admin_bootstrap.record_platform_audit")

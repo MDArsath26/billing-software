@@ -1,13 +1,122 @@
+import secrets
 from typing import Optional
 
 from django.contrib.auth import authenticate, get_user_model
+from django.db import IntegrityError, transaction
 from rest_framework import exceptions
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.models import StoreMembership, UserIdentity
 from accounts.validators import looks_like_phone, normalize_email, normalize_phone
 from tenants.models import Store
 
 User = get_user_model()
+
+
+def generate_unique_username() -> str:
+    """Generate a collision-safe non-PII internal username (usr_<hex>)."""
+    for _ in range(10):
+        candidate = f"usr_{secrets.token_hex(6)}"
+        if not User.objects.filter(username=candidate).exists():
+            return candidate
+    return f"usr_{secrets.token_hex(10)}"
+
+
+def create_user_with_unique_username(
+    *,
+    email: str = "",
+    password: Optional[str] = None,
+    first_name: str = "",
+    last_name: str = "",
+    usable_password: bool = True,
+):
+    """Create a Django User using savepoint IntegrityError retry on internal username collisions."""
+    last_exc = None
+    for _ in range(5):
+        candidate = generate_unique_username()
+        try:
+            with transaction.atomic():
+                if usable_password and password:
+                    user = User.objects.create_user(
+                        username=candidate,
+                        email=email,
+                        password=password,
+                        first_name=first_name,
+                        last_name=last_name,
+                    )
+                else:
+                    user = User.objects.create_user(
+                        username=candidate,
+                        email=email,
+                        password=None,
+                        first_name=first_name,
+                        last_name=last_name,
+                    )
+                    user.set_unusable_password()
+                    user.save(update_fields=["password"])
+                return user
+        except IntegrityError as exc:
+            last_exc = exc
+            continue
+    raise last_exc or RuntimeError("Failed to generate unique internal username.")
+
+
+def serialize_identity_status(user, identity: UserIdentity) -> dict:
+    return {
+        "email": identity.email if identity.email is not None else (user.email or None),
+        "email_verified": bool(identity.email_verified),
+        "phone": identity.phone,
+        "phone_verified": bool(identity.phone_verified),
+        "google_linked": bool(identity.google_sub),
+        "has_usable_password": bool(user.has_usable_password()),
+    }
+
+
+def build_auth_session_payload(
+    user,
+    identity: Optional[UserIdentity] = None,
+    requested_store_id: Optional[str] = None,
+) -> dict:
+    """Emit identical JWT pair and user session payload across login, verify, Google auth, and shop setup."""
+    if identity is None:
+        identity = getattr(user, "identity", None) or get_or_create_user_identity(user)
+
+    membership_info = resolve_store_memberships(user, requested_store_id=requested_store_id)
+    refresh = RefreshToken.for_user(user)
+    refresh["username"] = user.username
+    refresh["email"] = identity.email or user.email or ""
+    refresh["is_superuser"] = bool(user.is_superuser)
+    refresh["active_store_id"] = membership_info["active_store_id"]
+    refresh["role"] = membership_info["role"]
+    refresh["stores"] = membership_info["stores"]
+
+    access = refresh.access_token
+    access["username"] = user.username
+    access["email"] = identity.email or user.email or ""
+    access["is_superuser"] = bool(user.is_superuser)
+    access["active_store_id"] = membership_info["active_store_id"]
+    access["role"] = membership_info["role"]
+    access["stores"] = membership_info["stores"]
+
+    return {
+        "refresh": str(refresh),
+        "access": str(access),
+        "user": {
+            "id": user.id,
+            "username": user.username,
+            "full_name": f"{user.first_name} {user.last_name}".strip() or user.username,
+            "email": identity.email if identity.email is not None else (user.email or None),
+            "email_verified": bool(identity.email_verified),
+            "phone": identity.phone,
+            "phone_verified": bool(identity.phone_verified),
+            "google_linked": bool(identity.google_sub),
+            "active_store_id": membership_info["active_store_id"],
+            "role": membership_info["role"],
+            "stores": membership_info["stores"],
+            "has_store": membership_info["has_store"],
+            "requires_shop_setup": membership_info["requires_shop_setup"],
+        },
+    }
 
 
 def get_or_create_user_identity(user) -> UserIdentity:

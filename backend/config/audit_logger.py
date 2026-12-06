@@ -6,6 +6,7 @@ from mongoengine.errors import OperationError
 from pymongo.errors import PyMongoError
 
 from accounts.audit_models import PlatformAuditLog
+from config.tenant_context import get_correlation_id
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +52,16 @@ def record_platform_audit(
     if user and getattr(user, "is_authenticated", False) and not (
         getattr(user, "is_superuser", False) or getattr(user, "is_staff", False)
     ):
-        actor_role = getattr(user, "role", "USER")
+        actor_role = (
+            (getattr(request, "tenant_role", None) if request else None)
+            or getattr(user, "role", "USER")
+        )
+
+    correlation_id = (
+        (getattr(request, "correlation_id", None) if request else None)
+        or get_correlation_id()
+        or ""
+    )
 
     try:
         log = PlatformAuditLog(
@@ -66,6 +76,7 @@ def record_platform_audit(
             before_state=_json_safe(before or {}),
             after_state=_json_safe(after or {}),
             ip_address=get_client_ip(request),
+            correlation_id=str(correlation_id),
         )
         log.save()
         return log

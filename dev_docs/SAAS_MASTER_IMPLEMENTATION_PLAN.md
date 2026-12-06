@@ -108,3 +108,16 @@ Core product access remains Free and monetization may include optional paid setu
 - MRP inclusive/exclusive tax default.
 - Staff role granularity and multi-branch scope.
 - Return/refund workflow and invoice immutability policy.
+
+## 11. Implementation Completion Status (Updated 2026-12-06)
+
+### Module Completion Summary
+- **Shared Platform (`SM1`–`SM9`):** Completed and verified (`30` baseline tasks + `SM9` public registration/onboarding + Phase 2B/2C).
+- **Super Admin Portal (`ADM-M1`–`ADM-M8`):** Completed and verified (`27` baseline scope items updated per `SM9` manual provisioning retirement + `ADM-M7` support queue).
+- **Shop Owner Portal (`OWN-M1`–`OWN-M15`):** Completed and verified (`55` baseline scope tasks across onboarding, catalog, variants, atomic stock ledger, POS billing, FY invoices, returns/cancellations, customers, reports, staff RBAC, settings, and help/export/account requests).
+
+### Key Technical Decisions & Architecture Applied
+- **Hybrid Persistence Retained:** Django relational auth (`auth.User`, `UserIdentity`, `AuthChallengeToken`, `SuperAdminBootstrapState`) paired with MongoDB business models (`Store`, `StoreMembership`, `StoreProfile`, `Product`, `ProductVariant`, `StockMovement`, `Invoice`, `InvoiceSequence`, `InvoiceReturn`, `Customer`, `StoreNotification`, `SupportRequest`, `IdempotencyRecord`, `PlatformAuditLog`).
+- **Atomic Inventory & Numbering:** Conditional MongoDB `find_one_and_update` stock decrements/restocks (`StockMovement` append-only ledger) and `InvoiceSequence` atomic per-shop Indian financial year invoice/credit-note counters (`INV/YYYY-YY/0001`, `CN/YYYY-YY/0001`).
+- **Launch & Testing Boundaries Respected:** Core billing stays Free (`ENFORCE_SUBSCRIPTION_LIMITS=False`), paid checkout/renewal collection remains inactive, self-service 14-day Premium trial auto-activates once per user with no card/auto-charge, and all tests/drills run strictly against isolated test databases (`kanakku_e2e_test_db` and temporary SQLite).
+- **Deferred Staging/Production Environment Items:** Running `test_phase2b_pg_concurrency.py` against a real staging PostgreSQL database, supplying production Google OAuth Client IDs, production SMTP credentials, and optional external DLT-compliant SMS provider configuration.

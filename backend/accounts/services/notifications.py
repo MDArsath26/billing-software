@@ -178,3 +178,94 @@ def dispatch_password_reset_challenge(
         provider="unsupported",
         detail="Unsupported channel.",
     )
+
+
+def mask_contact_target(channel: str, target: str) -> str:
+    """Mask an email address or E.164 phone number safely for API responses and logs."""
+    cleaned = (target or "").strip()
+    if not cleaned:
+        return ""
+    if channel == "EMAIL" and "@" in cleaned:
+        local, domain = cleaned.split("@", 1)
+        visible = local[:2] if len(local) > 2 else local[:1]
+        return f"{visible}***@{domain}"
+    if channel == "PHONE":
+        if len(cleaned) <= 6:
+            return "*" * max(len(cleaned) - 2, 1) + cleaned[-2:]
+        prefix = cleaned[:3] if cleaned.startswith("+") else cleaned[:2]
+        suffix = cleaned[-4:]
+        return f"{prefix}{'*' * max(len(cleaned) - len(prefix) - 4, 2)}{suffix}"
+    return "***"
+
+
+def dispatch_verification_challenge(
+    *,
+    channel: str,
+    target: str,
+    raw_otp: str,
+    ttl_minutes: int,
+) -> DeliveryResult:
+    """Dispatch a 6-digit OTP verification challenge via configured email or SMS channel."""
+    if channel == "EMAIL":
+        return send_email_challenge(
+            recipient=target,
+            subject="Kanakku — Verify your email address",
+            body=(
+                f"Your Kanakku verification code is: {raw_otp}\n\n"
+                f"This 6-digit code expires in {ttl_minutes} minutes. "
+                "Do not share this code with anyone."
+            ),
+        )
+    if channel == "PHONE":
+        return send_sms_challenge(
+            phone_number=target,
+            message=(
+                f"Your Kanakku verification code is {raw_otp}. "
+                f"Valid for {ttl_minutes} minutes."
+            ),
+        )
+    return DeliveryResult(
+        channel=channel,
+        configured=False,
+        delivered=False,
+        provider="unsupported",
+        detail="Unsupported verification channel.",
+    )
+
+
+def notify_store_owner(
+    *,
+    store_id: str,
+    title: str,
+    message: str,
+    category: str = "SYSTEM",
+    severity: str = "INFO",
+    email: Optional[str] = None,
+    metadata: Optional[dict] = None,
+) -> None:
+    """Create a store notification and optionally send email without ever breaking caller transactions."""
+    try:
+        from accounts.models import StoreNotification
+        from config.tenant_context import tenant_scope
+
+        with tenant_scope(str(store_id)):
+            StoreNotification(
+                store_id=str(store_id),
+                category=category,
+                title=title[:200],
+                message=message[:1000],
+                severity=severity,
+                metadata=metadata or {},
+            ).save()
+    except Exception as exc:
+        logger.warning("Non-blocking StoreNotification save failed for store=%s: %s", store_id, exc)
+
+    if email and is_email_delivery_configured():
+        try:
+            send_email_challenge(
+                recipient=email,
+                subject=f"Kanakku — {title}",
+                body=message,
+            )
+        except Exception as exc:
+            logger.warning("Non-blocking owner notification email failed: %s", exc)

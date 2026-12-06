@@ -110,3 +110,15 @@ The Shop Owner portal is the daily operating workspace for owners and authorized
 
 ## Key dependencies
 Tenant foundation, RBAC and the public self-service registration/provisioning workflow precede real shop onboarding. All routine first-run steps should be automated or guided in-product; support/admin intervention is exception-only. Product variants precede variant-aware POS. Stock ledger and idempotent checkout precede pilot sales. GST and invoice numbering require explicit test cases before public launch.
+
+## Completion Status (Updated 2026-12-06)
+- **OWN-M1 Onboarding & Shop Setup:** Completed (`ShopSetupWizard`, slug availability check `/api/onboarding/check-slug/`, idempotent shop provisioning `/api/onboarding/shop/`, 14-day trial activation, store switcher).
+- **OWN-M2–OWN-M5 Catalog, Categories & Variants:** Completed (`Category`/`SubCategory` dependency-safe rename/delete, `Product` search/archive, clothing `ProductVariant` size/colour matrix with variant SKU/barcode/price).
+- **OWN-M6–OWN-M7 Atomic Inventory & Stock Ledger:** Completed (`StockMovement` append-only ledger, conditional MongoDB `find_one_and_update` decrement/restock, `InventoryPage` stock-in/damage/audit adjustments & low-stock alerts).
+- **OWN-M8–OWN-M9 POS Billing, GST & Receipt Printing:** Completed (`InvoiceSequence` Indian FY numbering, `InvoiceForm` barcode scan + variant selector + idempotency key, optional GST off/inclusive/exclusive with CGST+SGST vs IGST, `InvoicePrint` for A4 / 80mm / 58mm thermal).
+- **OWN-M10 Customers & CRM:** Completed (`CustomerList`, `/api/customers/<id>/history/` purchase history modal, role-restricted CSV export `/api/customers/export/`).
+- **OWN-M11 Staff & Role Access:** Completed (`StaffManagement`, invite/activate/role-change/remove for `MANAGER`/`CASHIER` enforced server-side).
+- **OWN-M12 Reports & Analytics:** Completed (dashboard KPIs excluding `CANCELLED`, sales breakdown, inventory valuation masking cost for `CASHIER`, historical `cost_price` snapshot profit report restricted to `OWNER`/`MANAGER`, CSV exports).
+- **OWN-M13 Shop Settings & Identity Security:** Completed (shop/receipt preferences, optional GST config, secondary OTP verification, Google account link/unlink).
+- **OWN-M14 Returns & Cancellations:** Completed (`DELETE /api/invoices/<id>/` returns `405`; `/cancel/` and `/returns/` with `InvoiceReturn` `CN/...` numbering and conditional atomic restock).
+- **OWN-M15 Help, Data Export & Account Requests:** Completed (`HelpAndData` + `/api/support/requests/` + `/api/support/export-bundle/`).

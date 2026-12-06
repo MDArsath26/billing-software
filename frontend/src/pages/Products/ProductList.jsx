@@ -1,116 +1,179 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Search, Trash2, Edit } from "lucide-react";
+import { Edit, Layers, Plus, Search, Trash2 } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
 import api from "../../services/api";
 import "./Products.css";
 
 const ProductList = () => {
+  const { hasPermission } = useAuth();
+  const canEdit = hasPermission("products.write");
+
   const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [error, setError] = useState("");
 
-  const fetchProducts = async () => {
+  const fetchAll = useCallback(async () => {
+    setLoading(true);
     try {
-      const response = await api.get("/api/products/");
-      setProducts(response.data);
-    } catch (error) {
-      console.error("Error fetching products:", error);
+      const [prodRes, catRes] = await Promise.all([
+        api.get("/api/products/", {
+          params: categoryFilter ? { category_id: categoryFilter } : {},
+        }),
+        api.get("/api/products/categories/"),
+      ]);
+      setProducts(prodRes.data);
+      setCategories(catRes.data);
+    } catch {
+      setError("Failed to load products.");
     } finally {
       setLoading(false);
     }
-  };
+  }, [categoryFilter]);
 
   useEffect(() => {
-    fetchProducts();
-  }, []);
+    fetchAll();
+  }, [fetchAll]);
 
   const handleDelete = async (id) => {
-    if (window.confirm("Are you sure you want to delete this product?")) {
-      try {
-        await api.delete(`/api/products/${id}/`);
-        setProducts(products.filter((p) => p.id !== id));
-      } catch (error) {
-        console.error("Error deleting product:", error);
-        alert("Failed to delete product");
-      }
+    if (!window.confirm("Are you sure you want to delete this product?")) return;
+    try {
+      await api.delete(`/api/products/${id}/`);
+      setProducts((prev) => prev.filter((p) => p.id !== id));
+    } catch (err) {
+      setError(err?.response?.data?.detail || "Failed to delete product");
     }
   };
 
-  const filteredProducts = products.filter(
-    (product) =>
-      product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      product.sku.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredProducts = products.filter((product) => {
+    const q = searchTerm.toLowerCase();
+    return (
+      product.name.toLowerCase().includes(q) ||
+      product.sku.toLowerCase().includes(q) ||
+      (product.barcode && product.barcode.toLowerCase().includes(q))
+    );
+  });
 
   return (
     <div className="page-container">
-      <div className="page-header">
-        <h1>Products</h1>
-        <Link to="/products/new" className="btn btn-primary">
-          <Plus size={18} />
-          <span>Add Product</span>
-        </Link>
+      <div className="page-header flex-wrap gap-3">
+        <div>
+          <h1>Products &amp; Clothing Variants</h1>
+          <p className="text-sm text-gray-500">
+            Manage retail SKUs, GST rates, and size/colour variants
+          </p>
+        </div>
+        {canEdit && (
+          <Link to="/products/new" className="btn btn-primary">
+            <Plus size={18} />
+            <span>Add Product</span>
+          </Link>
+        )}
       </div>
 
-      <div className="table-controls">
+      {error && <div className="kn-alert kn-alert--error">{error}</div>}
+
+      <div className="table-controls flex-wrap gap-3">
         <div className="search-wrapper">
           <Search size={18} className="search-icon" />
           <input
             type="text"
-            placeholder="Search products..."
+            placeholder="Search by name, SKU, or barcode..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
+
+        <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          style={{ width: "auto", minWidth: "180px" }}
+        >
+          <option value="">All Categories</option>
+          {categories.map((cat) => (
+            <option key={cat.id} value={cat.id}>
+              {cat.name}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="card">
         {loading ? (
-          <div className="loading-state">Loading products...</div>
+          <div className="p-6 text-center text-gray-500">Loading products...</div>
         ) : (
           <div className="table-responsive">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Name</th>
+                  <th>Name &amp; Category</th>
                   <th>SKU</th>
-                  <th>Cost Price</th>
+                  <th>Variants</th>
                   <th>Selling Price</th>
+                  <th>GST %</th>
                   <th>Stock</th>
-                  <th>Actions</th>
+                  {canEdit && <th>Actions</th>}
                 </tr>
               </thead>
               <tbody>
                 {filteredProducts.length > 0 ? (
                   filteredProducts.map((product) => (
                     <tr key={product.id}>
-                      <td className="font-medium">{product.name}</td>
-                      <td>{product.sku}</td>
-                      <td>₹{product.cost_price}</td>
-                      <td>₹{product.selling_price}</td>
                       <td>
-                        <span className={`badge ${product.stock_qty > 0 ? 'badge-success' : 'badge-danger'}`}>
+                        <div className="font-medium">{product.name}</div>
+                        <div className="text-xs text-gray-500">
+                          {[product.category_name, product.subcategory_name]
+                            .filter(Boolean)
+                            .join(" › ") || "Uncategorized"}
+                        </div>
+                      </td>
+                      <td className="tabular-nums">{product.sku}</td>
+                      <td>
+                        {product.has_variants && product.variants?.length > 0 ? (
+                          <span className="kn-pill kn-pill--info">
+                            <Layers size={12} />
+                            {product.variants.length} Variants
+                          </span>
+                        ) : (
+                          <span className="text-xs text-gray-400">Standard</span>
+                        )}
+                      </td>
+                      <td className="font-semibold tabular-nums">₹{product.selling_price}</td>
+                      <td className="tabular-nums">{product.gst_rate || 0}%</td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            product.stock_qty > 0 ? "badge-success" : "badge-danger"
+                          }`}
+                        >
                           {product.stock_qty}
                         </span>
                       </td>
-                      <td>
-                        <div className="action-buttons">
-                          <Link to={`/products/${product.id}`} className="btn-icon">
-                            <Edit size={16} />
-                          </Link>
-                          <button
-                            onClick={() => handleDelete(product.id)}
-                            className="btn-icon btn-icon-danger"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
-                      </td>
+                      {canEdit && (
+                        <td>
+                          <div className="action-buttons">
+                            <Link to={`/products/${product.id}`} className="btn-icon" title="Edit">
+                              <Edit size={16} />
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(product.id)}
+                              className="btn-icon btn-icon-danger"
+                              title="Delete"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="6" className="text-center">
+                    <td colSpan={canEdit ? 7 : 6} className="text-center p-6 text-gray-500">
                       No products found
                     </td>
                   </tr>
