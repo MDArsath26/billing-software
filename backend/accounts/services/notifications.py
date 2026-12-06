@@ -40,7 +40,12 @@ def is_email_delivery_configured() -> bool:
             (getattr(settings, "EMAIL_HOST_USER", "") or "").strip()
             and (getattr(settings, "EMAIL_HOST_PASSWORD", "") or "").strip()
         )
-    # Non-SMTP backends (e.g. locmem, custom HTTP API backend) are explicitly configured.
+    if backend == "django.core.mail.backends.console.EmailBackend":
+        # Console OTP delivery is supported strictly in local development (DEBUG=True).
+        return bool(getattr(settings, "DEBUG", False))
+    if backend == "django.core.mail.backends.locmem.EmailBackend":
+        return True
+    # Custom non-dummy backends (e.g. HTTP API mailers) remain supported.
     return backend != "django.core.mail.backends.dummy.EmailBackend"
 
 
