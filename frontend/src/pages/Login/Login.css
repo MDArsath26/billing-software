@@ -1,102 +1,299 @@
-.login-container {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 100vh;
-    background-color: #f3f4f6;
-    background-image: radial-gradient(#e5e7eb 1px, transparent 1px);
-    background-size: 24px 24px;
+.kn-auth-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  background: #0a0d12;
 }
 
-.login-card {
-    width: 100%;
-    max-width: 400px;
-    background: white;
-    padding: 2.5rem;
-    border-radius: 1rem;
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-    border: 1px solid #e5e7eb;
+.kn-auth-brand-pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 2.5rem 3rem;
+  background:
+    radial-gradient(circle at 15% 20%, rgba(245, 166, 35, 0.14), transparent 45%),
+    radial-gradient(circle at 85% 80%, rgba(14, 165, 233, 0.16), transparent 50%),
+    linear-gradient(155deg, #0a0d12 0%, #121722 100%);
+  color: #f8fafc;
+  border-right: 1px solid rgba(148, 163, 184, 0.14);
 }
 
-.login-header {
-    text-align: center;
-    margin-bottom: 2rem;
+.kn-auth-brand-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
-.login-header h2 {
-    font-size: 1.875rem;
-    font-weight: 700;
-    color: #111827;
-    margin-bottom: 0.5rem;
+.kn-auth-back-link {
+  color: #94a3b8;
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
 }
 
-.login-header p {
-    color: #6b7280;
-    font-size: 0.875rem;
+.kn-auth-back-link:hover {
+  color: #fbbf24;
 }
 
-.error-message {
-    background-color: #fef2f2;
-    border: 1px solid #fecaca;
-    color: #ef4444;
-    padding: 0.75rem;
-    border-radius: 0.5rem;
-    margin-bottom: 1.5rem;
-    text-align: center;
-    font-size: 0.875rem;
+.kn-auth-showcase {
+  max-width: 480px;
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
 }
 
-.login-form {
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
+.kn-auth-showcase h1 {
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: #f8fafc;
 }
 
-.input-wrapper {
-    position: relative;
-    display: flex;
-    align-items: center;
+.kn-auth-showcase h1 span {
+  background: linear-gradient(90deg, #fbbf24, #38bdf8);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
-.input-icon {
-    position: absolute;
-    left: 1rem;
-    color: #9ca3af;
+.kn-auth-showcase p {
+  color: #94a3b8;
+  font-size: 0.95rem;
+  line-height: 1.65;
 }
 
-.input-wrapper input {
-    width: 100%;
-    padding: 0.75rem 1rem 0.75rem 3rem;
-    border: 1px solid #d1d5db;
-    border-radius: 0.5rem;
-    font-size: 1rem;
-    transition: all 0.2s;
-    outline: none;
+.kn-auth-highlights {
+  display: grid;
+  gap: 0.75rem;
 }
 
-.input-wrapper input:focus {
-    border-color: #2563eb;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+.kn-auth-highlight {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.86rem;
+  color: #cbd5e1;
 }
 
-.submit-btn {
-    width: 100%;
-    padding: 0.75rem;
-    background-color: #2563eb;
-    color: white;
-    border: none;
-    border-radius: 0.5rem;
-    font-size: 1rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition: background-color 0.2s;
+.kn-auth-highlight-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f5a623, #0ea5e9);
+  flex-shrink: 0;
 }
 
-.submit-btn:hover {
-    background-color: #1d4ed8;
+.kn-auth-brand-foot {
+  font-size: 0.78rem;
+  color: #64748b;
+  display: flex;
+  justify-content: space-between;
 }
 
-.submit-btn:disabled {
-    opacity: 0.7;
-    cursor: not-allowed;
+.kn-auth-form-pane {
+  background: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.5rem;
+}
+
+.kn-auth-card {
+  width: 100%;
+  max-width: 450px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  padding: 2.25rem;
+  box-shadow: 0 20px 45px -15px rgba(10, 13, 18, 0.12);
+}
+
+.kn-auth-card--wide {
+  max-width: 580px;
+}
+
+.kn-auth-header {
+  margin-bottom: 1.5rem;
+}
+
+.kn-auth-header h2 {
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: #0f172a;
+  margin-bottom: 0.35rem;
+}
+
+.kn-auth-header p {
+  font-size: 0.88rem;
+  color: #64748b;
+}
+
+.kn-auth-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.4rem;
+  padding: 0.3rem;
+  background: #f1f5f9;
+  border-radius: 10px;
+  margin-bottom: 1.25rem;
+}
+
+.kn-auth-tab {
+  border: none;
+  background: transparent;
+  padding: 0.55rem;
+  border-radius: 8px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  transition: all 0.15s;
+}
+
+.kn-auth-tab.active {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+.kn-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.kn-field label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 0.35rem;
+}
+
+.kn-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.kn-input-icon {
+  position: absolute;
+  left: 0.85rem;
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.kn-input-wrap input {
+  padding-left: 2.5rem;
+  height: 44px;
+}
+
+.kn-auth-submit {
+  width: 100%;
+  height: 44px;
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  box-shadow: 0 8px 20px -4px rgba(14, 165, 233, 0.35);
+  transition: transform 0.15s, opacity 0.15s;
+}
+
+.kn-auth-submit:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.kn-auth-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.kn-auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1.25rem 0;
+  color: #94a3b8;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.kn-auth-divider::before,
+.kn-auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #e2e8f0;
+}
+
+.kn-google-fallback-btn {
+  width: 100%;
+  height: 42px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-weight: 600;
+  font-size: 0.88rem;
+  border-radius: 10px;
+}
+
+.kn-auth-links {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.82rem;
+  margin-top: 0.25rem;
+}
+
+.kn-auth-links a,
+.kn-auth-foot a {
+  color: #0284c7;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.kn-auth-links a:hover,
+.kn-auth-foot a:hover {
+  text-decoration: underline;
+}
+
+.kn-auth-foot {
+  margin-top: 1.35rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid #f1f5f9;
+  text-align: center;
+  font-size: 0.85rem;
+  color: #64748b;
+}
+
+.kn-otp-input {
+  text-align: center;
+  font-size: 1.5rem !important;
+  font-weight: 800;
+  letter-spacing: 0.45em;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 960px) {
+  .kn-auth-shell {
+    grid-template-columns: 1fr;
+  }
+  .kn-auth-brand-pane {
+    display: none;
+  }
 }

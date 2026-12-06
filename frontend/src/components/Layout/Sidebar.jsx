@@ -1,92 +1,85 @@
-import React, { useState } from "react";
+import React from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { 
-  LayoutDashboard, 
-  Settings, 
-  Users, 
-  ChevronDown, 
-  ChevronRight, 
-  ExternalLink,
-  Package, 
-  Receipt, 
+import {
   BarChart3,
+  Boxes,
+  HelpCircle,
+  LayoutDashboard,
   LogOut,
-  X 
+  Package,
+  PlusCircle,
+  Receipt,
+  Settings,
+  Shield,
+  Users,
+  X,
 } from "lucide-react";
+import KanakkuLogo from "../Brand/KanakkuLogo";
 import { useAuth } from "../../context/AuthContext";
 import "./Layout.css";
 
 const Sidebar = ({ isSidebarOpen, setIsSidebarOpen }) => {
-  const { logout } = useAuth();
+  const { user, logout, hasPermission } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [isDashboardOpen, setIsDashboardOpen] = useState(true);
 
   const handleLogout = () => {
     logout();
     navigate("/login");
   };
 
-  // Your actual app routes mapped to the new design style
+  const activeStore = user?.stores?.find((s) => s.store_id === user.active_store_id) || user?.stores?.[0];
+
   const navItems = [
-    { path: "/products", label: "Products", icon: Package },
-    { path: "/customers", label: "Customers", icon: Users, badge: "New" },
-    { path: "/sales", label: "Sales & Invoices", icon: Receipt },
-    { path: "/reports", label: "Reports", icon: BarChart3 },
-    { path: "/settings", label: "Settings", icon: Settings },
-  ];
+    { path: "/dashboard", label: "Dashboard", icon: LayoutDashboard, visible: true },
+    { path: "/sales/new", label: "POS Billing", icon: PlusCircle, visible: hasPermission("invoices.create") },
+    { path: "/sales", label: "Sales & Returns", icon: Receipt, visible: hasPermission("invoices.read") },
+    { path: "/products", label: "Products & Variants", icon: Package, visible: hasPermission("products.read") },
+    { path: "/inventory", label: "Inventory & Ledger", icon: Boxes, visible: hasPermission("inventory.read") },
+    { path: "/customers", label: "Customers", icon: Users, visible: hasPermission("customers.read") },
+    { path: "/reports", label: "Reports & Exports", icon: BarChart3, visible: hasPermission("reports.sales") },
+    { path: "/staff", label: "Staff & Roles", icon: Shield, visible: hasPermission("staff.read") },
+    { path: "/settings", label: "Shop Settings", icon: Settings, visible: hasPermission("settings.read") },
+    { path: "/help", label: "Plan, Export & Help", icon: HelpCircle, visible: true },
+  ].filter((item) => item.visible);
 
   return (
     <>
       <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        
-        {/* Header / Logo */}
         <div className="sidebar-header">
-          <div className="logo-container">
-            <div className="logo-icon">M</div>
-            <div className="logo-text">
-              <h1>MOPHY</h1>
-              <p>Payment Admin</p>
-            </div>
-          </div>
-          {/* Mobile Close Button */}
-          <button className="close-sidebar-btn" onClick={() => setIsSidebarOpen(false)}>
-            <X size={24} />
+          <KanakkuLogo dark subtitle="Retail Workspace" />
+          <button
+            type="button"
+            className="close-sidebar-btn"
+            onClick={() => setIsSidebarOpen(false)}
+            aria-label="Close navigation"
+          >
+            <X size={20} />
           </button>
         </div>
 
-        <nav className="sidebar-nav">
-          
-          {/* Dashboard Accordion Section */}
-          <div className="nav-section">
-            <button 
-              className={`nav-accordion-btn ${location.pathname === '/dashboard' ? 'active' : ''}`}
-              onClick={() => setIsDashboardOpen(!isDashboardOpen)}
-            >
-              <div className="icon-wrapper blue-bg">
-                <LayoutDashboard size={20} color="white" />
-              </div>
-              <span className="link-text">Dashboard</span>
-              <ChevronDown 
-                size={16} 
-                className={`accordion-arrow ${isDashboardOpen ? 'rotate' : ''}`} 
-              />
-            </button>
-
-            {isDashboardOpen && (
-              <div className="accordion-content">
-                <Link to="/dashboard" className="sub-link active-sub">Dashboard Light</Link>
-                <span className="sub-link">Dashboard Dark</span>
-                <span className="sub-link">My Wallet</span>
-              </div>
-            )}
+        {activeStore && (
+          <div className="kn-store-card">
+            <div className="kn-store-name">{activeStore.store_name}</div>
+            <div className="kn-store-meta">
+              <span>/{activeStore.slug}</span>
+              <span className="kn-trial-chip">{activeStore.status}</span>
+            </div>
           </div>
+        )}
 
-          {/* Regular Menu Items */}
+        <nav className="sidebar-nav">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = location.pathname === item.path;
-            
+            const isActive =
+              item.path === "/sales"
+                ? location.pathname === "/sales" ||
+                  (location.pathname.startsWith("/sales/") && location.pathname !== "/sales/new")
+                : location.pathname === item.path ||
+                  (item.path !== "/dashboard" &&
+                    item.path !== "/sales/new" &&
+                    location.pathname.startsWith(`${item.path}/`));
+
             return (
               <Link
                 key={item.path}
@@ -94,38 +87,32 @@ const Sidebar = ({ isSidebarOpen, setIsSidebarOpen }) => {
                 className={`nav-item ${isActive ? "active" : ""}`}
                 onClick={() => setIsSidebarOpen(false)}
               >
-                <div className="icon-wrapper">
-                    <Icon size={20} />
-                </div>
+                <span className="icon-wrapper">
+                  <Icon size={18} />
+                </span>
                 <span className="link-text">{item.label}</span>
-                
-                {item.badge && <span className="badge">{item.badge}</span>}
-                
-                <ChevronRight size={16} className="arrow-right" />
               </Link>
             );
           })}
-
-          {/* Logout Button (Styled as a nav item) */}
-          <button onClick={handleLogout} className="nav-item logout-item">
-            <div className="icon-wrapper">
-                <LogOut size={20} />
-            </div>
-            <span className="link-text">Logout</span>
-          </button>
         </nav>
 
-        {/* Footer Button */}
         <div className="sidebar-footer">
-          <button className="docs-btn">
-            Docs & Components
-            <ExternalLink size={16} />
+          <Link to="/sales/new" className="kn-pos-cta" onClick={() => setIsSidebarOpen(false)}>
+            <PlusCircle size={16} />
+            <span>Quick POS Bill</span>
+          </Link>
+          <button type="button" onClick={handleLogout} className="nav-item logout-item">
+            <span className="icon-wrapper">
+              <LogOut size={18} />
+            </span>
+            <span className="link-text">Sign Out</span>
           </button>
         </div>
       </aside>
-      
-      {/* Mobile Overlay */}
-      {isSidebarOpen && <div className="sidebar-overlay" onClick={() => setIsSidebarOpen(false)}></div>}
+
+      {isSidebarOpen && (
+        <div className="sidebar-overlay" onClick={() => setIsSidebarOpen(false)} />
+      )}
     </>
   );
 };

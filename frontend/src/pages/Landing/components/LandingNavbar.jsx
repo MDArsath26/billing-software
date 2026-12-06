@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Menu, ReceiptText, X } from "lucide-react";
+import { ArrowRight, Menu, X } from "lucide-react";
+import KanakkuLogo from "../../../components/Brand/KanakkuLogo";
 import { NAV_ITEMS, ONBOARDING_ROUTES } from "../landingConfig";
 import OnboardingActionButton from "./OnboardingActionButton";
 
@@ -24,10 +25,7 @@ const LandingNavbar = ({ onPendingOnboarding }) => {
       <div className="lp-container">
         <nav className="lp-nav" aria-label="Primary navigation">
           <Link to="/" className="lp-brand" onClick={closeMobile}>
-            <span className="lp-brand-mark" aria-hidden="true">
-              <ReceiptText size={19} />
-            </span>
-            <span>Billing Software</span>
+            <KanakkuLogo dark={false} subtitle="Retail Billing SaaS" />
           </Link>
 
           <div className="lp-nav-links">

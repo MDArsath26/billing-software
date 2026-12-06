@@ -276,69 +276,29 @@ class AdminShopLifecycleAndSettingsTests(APITestCase):
         )
         self.client.force_authenticate(user=self.superuser)
 
-    @patch("tenants.views_admin.record_platform_audit")
-    @patch("tenants.views_admin.StoreProfile")
-    @patch("tenants.views_admin.StoreMembership")
-    @patch("tenants.views_admin.SubscriptionPlan")
+    @patch("tenants.views_admin._resolve_plan_map", return_value={})
     @patch("tenants.views_admin.Store")
-    def test_provision_shop_creates_store_owner_membership_and_profile(
+    def test_manual_admin_shop_provisioning_retired_and_list_retained(
         self,
         mock_store_cls,
-        mock_plan_cls,
-        mock_membership_cls,
-        mock_profile_cls,
-        mock_audit,
+        _mock_plan_map,
     ):
-        plan_oid = ObjectId()
-        store_oid = ObjectId()
-
-        mock_plan = SimpleNamespace(
-            id=plan_oid, name="Growth", code="GROWTH", price=Decimal("999.00"), billing_interval="MONTHLY"
-        )
-        mock_plan_cls.objects.return_value.first.return_value = mock_plan
-
-        # Slug uniqueness check returns None
-        mock_store_cls.objects.return_value.first.return_value = None
-
-        store_instance = MagicMock()
-        store_instance.id = store_oid
-        store_instance.name = "Arshad Menswear"
-        store_instance.slug = "arshad-menswear"
-        store_instance.status = "ACTIVE"
-        store_instance.status_reason = ""
-        store_instance.subscription_plan_id = str(plan_oid)
-        store_instance.plan_starts_at = datetime.utcnow()
-        store_instance.plan_expires_at = None
-        store_instance.currency = "INR"
-        store_instance.time_zone = "Asia/Kolkata"
-        store_instance.created_at = datetime.utcnow()
-        mock_store_cls.return_value = store_instance
-
-        mock_membership_cls.objects.return_value.first.return_value = None
-        mock_profile_cls.objects.return_value.first.return_value = SimpleNamespace(
-            phone="9876543210", email="arshad@example.com", city="Pondicherry", trade_name="Arshad Menswear"
-        )
-
-        resp = self.client.post(
+        post_resp = self.client.post(
             "/api/admin/shops/",
-            {
-                "name": "Arshad Menswear",
-                "slug": "arshad-menswear",
-                "owner_name": "Arshad",
-                "owner_email": "arshad@example.com",
-                "owner_phone": "9876543210",
-                "plan_id": str(plan_oid),
-                "initial_password": "TempPassword123!",
-                "city": "Pondicherry",
-            },
+            {"name": "Manual Shop", "slug": "manual-shop"},
             format="json",
         )
-        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(resp.data["shop"]["slug"], "arshad-menswear")
-        self.assertTrue(resp.data["credentials"]["user_created"])
-        self.assertTrue(User.objects.filter(email="arshad@example.com").exists())
-        mock_audit.assert_called_once()
-        self.assertEqual(mock_audit.call_args.kwargs["action"], "SHOP_PROVISIONED")
+        self.assertEqual(post_resp.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+        mock_qs = MagicMock()
+        mock_qs.order_by.return_value = mock_qs
+        mock_qs.count.return_value = 0
+        mock_qs.skip.return_value.limit.return_value = []
+        mock_store_cls.objects.return_value = mock_qs
+
+        list_resp = self.client.get("/api/admin/shops/")
+        self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
+        self.assertIn("results", list_resp.data)
 
     @patch("tenants.views_admin.record_platform_audit")
     @patch("tenants.views_admin.EntitlementService.invalidate_store_cache")

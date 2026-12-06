@@ -2,9 +2,10 @@ from datetime import datetime
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import models
-from mongoengine import BooleanField, DateTimeField, Document, StringField
+from mongoengine import BooleanField, DateTimeField, DictField, Document, IntField, StringField
 
 from accounts.validators import normalize_email, normalize_phone
+from config.tenant_models import TenantScopedDocument
 
 STORE_ROLE_CHOICES = ("OWNER", "MANAGER", "CASHIER")
 CHALLENGE_CHANNEL_CHOICES = (
@@ -150,7 +151,10 @@ class StoreProfile(Document):
     store_id = StringField(required=True, unique=True)
     legal_name = StringField(default="")
     trade_name = StringField(default="")
+    gst_enabled = BooleanField(default=False)
     gstin = StringField(default="", null=True)
+    tax_inclusive = BooleanField(default=False)
+    gst_type = StringField(choices=("INTRA_STATE", "INTER_STATE"), default="INTRA_STATE")
     phone = StringField(default="")
     email = StringField(default="")
     address_line1 = StringField(default="")
@@ -160,6 +164,9 @@ class StoreProfile(Document):
     state_code = StringField(default="")
     pincode = StringField(default="")
     logo_url = StringField(default="", null=True)
+    invoice_prefix = StringField(default="INV", max_length=12)
+    receipt_format = StringField(choices=("A4", "THERMAL_80MM", "THERMAL_58MM"), default="A4")
+    low_stock_threshold = IntField(default=5, min_value=0)
     invoice_footer_notes = StringField(default="Thank you for your business!")
     invoice_terms = StringField(default="Goods once sold cannot be taken back.")
     updated_at = DateTimeField(default=datetime.utcnow)
@@ -170,4 +177,57 @@ class StoreProfile(Document):
     }
 
     def clean(self):
+        if self.gstin:
+            self.gstin = self.gstin.strip().upper()
+        if self.invoice_prefix:
+            self.invoice_prefix = self.invoice_prefix.strip().upper()[:12] or "INV"
+        self.updated_at = datetime.utcnow()
+
+
+class StoreNotification(TenantScopedDocument):
+    """Store-scoped in-app notifications for account, trial, stock, and support events."""
+
+    category = StringField(
+        choices=("SYSTEM", "TRIAL", "STOCK", "SUPPORT", "SECURITY"),
+        default="SYSTEM",
+    )
+    title = StringField(required=True, max_length=200)
+    message = StringField(required=True, max_length=1000)
+    severity = StringField(choices=("INFO", "WARNING", "SUCCESS", "ERROR"), default="INFO")
+    is_read = BooleanField(default=False)
+    metadata = DictField(default=dict)
+    created_at = DateTimeField(default=datetime.utcnow)
+
+    meta = {
+        "collection": "store_notifications",
+        "indexes": ["store_id", ("store_id", "is_read"), "-created_at"],
+        "ordering": ["-created_at"],
+    }
+
+
+class SupportRequest(TenantScopedDocument):
+    """Store-scoped support, data export, and account cancellation/deletion requests."""
+
+    REQUEST_TYPES = ("SUPPORT", "DATA_EXPORT", "ACCOUNT_DELETION")
+    STATUS_CHOICES = ("OPEN", "IN_PROGRESS", "RESOLVED", "CANCELLED")
+
+    user_id = StringField(required=True)
+    requester_email = StringField(default="")
+    request_type = StringField(choices=REQUEST_TYPES, default="SUPPORT", required=True)
+    subject = StringField(required=True, max_length=200)
+    message = StringField(default="", max_length=2000)
+    status = StringField(choices=STATUS_CHOICES, default="OPEN")
+    resolution_note = StringField(default="", max_length=1000)
+    resolved_by = StringField(default="")
+    created_at = DateTimeField(default=datetime.utcnow)
+    updated_at = DateTimeField(default=datetime.utcnow)
+
+    meta = {
+        "collection": "support_requests",
+        "indexes": ["store_id", "status", "request_type", "-created_at"],
+        "ordering": ["-created_at"],
+    }
+
+    def clean(self):
+        super().clean()
         self.updated_at = datetime.utcnow()

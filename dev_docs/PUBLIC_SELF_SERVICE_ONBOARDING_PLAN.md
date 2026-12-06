@@ -1,6 +1,6 @@
 # Public Self-Service Registration & Autopilot Onboarding Plan
 
-**Status:** Approved product direction; implementation not started  
+**Status:** Implemented & verified (self-service registration, shop setup, 14-day trial, and manual admin provisioning retirement)  
 **Scope:** Public account registration, shop setup, automatic tenant provisioning and trial activation  
 **Related documents:** `landingpage.md`, `dev_docs/LANDING_PAGE_REQUIREMENTS.md`, `dev_docs/SHARED_PLATFORM_IMPLEMENTATION_PLAN.md`, `dev_docs/SUPER_ADMIN_IMPLEMENTATION_PLAN.md`, `dev_docs/BUSINESS_POLICIES.md`
 
@@ -123,3 +123,10 @@ Required for every automated workflow:
 7. Wire landing-page Register and Start Free Trial CTAs.
 8. Run security, failure-recovery, duplicate-submission, tenant-isolation and end-to-end tests.
 9. Deploy behind a controlled registration feature switch; monitor signup and provisioning failures before broad release.
+
+## 11. Implementation & Verification Summary (Updated 2026-12-06)
+
+- **Self-Service Auth & Recovery:** `/register`, `/login`, `/forgot-password`, `/reset-password` backed by `accounts/services/registration.py`, `challenges.py`, and `google_oauth.py` (Google OAuth requires runtime `GOOGLE_OAUTH_CLIENT_ID`).
+- **Shop Provisioning & Single-Trial Guard:** `/shop-setup` (`ShopSetupWizard.jsx`) wired to `/api/onboarding/check-slug/` and `/api/onboarding/shop/` with idempotent saga across Django Auth SQL + MongoDB (`UserIdentity.initial_trial_consumed`, `Store(TRIAL)`, `StoreMembership(OWNER)`, `StoreProfile`, `StoreNotification`).
+- **Super Admin Alignment:** Self-service shops automatically surface in `/super-admin/shops`; manual `Create New Shop` button removed from UI and `POST /api/admin/shops/` returns `405`.
+- **Verification:** Verified via Django unit tests (`67` tests passing) and live isolated MongoDB E2E run (`scripts/verify_e2e_isolated.py` -> `ALL_E2E_FLOWS_PASSED`), confirming duplicate suppression, `process_trial_expiries` transition to `FREE`, and `405` on manual admin creation.

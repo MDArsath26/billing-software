@@ -8,7 +8,6 @@ import {
   FileText,
   Package,
   Receipt,
-  ReceiptText,
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
@@ -16,6 +15,7 @@ import {
   Tags,
   Users,
 } from "lucide-react";
+import KanakkuLogo from "../../components/Brand/KanakkuLogo";
 import {
   FEATURE_ITEMS,
   HOW_IT_WORKS_STEPS,
@@ -419,14 +419,11 @@ const LandingPage = () => {
           <div className="lp-footer-grid">
             <div>
               <Link to="/" className="lp-brand">
-                <span className="lp-brand-mark" aria-hidden="true">
-                  <ReceiptText size={19} />
-                </span>
-                <span>Billing Software</span>
+                <KanakkuLogo dark={false} subtitle="Grow Your Business Smarter" />
               </Link>
               <p className="lp-footer-brand-desc">
-                Simple billing, inventory, and shop management for clothing, textile, boutique, and
-                retail businesses.
+                Kanakku helps clothing, textile, boutique, and independent retail businesses bill
+                faster, track stock automatically, and grow smarter.
               </p>
             </div>
 
@@ -497,8 +494,8 @@ const LandingPage = () => {
           </div>
 
           <div className="lp-footer-bottom">
-            <span>© {new Date().getFullYear()} Billing Software. All rights reserved.</span>
-            <span>Built for everyday retail billing &amp; inventory management.</span>
+            <span>© {new Date().getFullYear()} Kanakku. All rights reserved.</span>
+            <span>Grow Your Business Smarter · Retail Billing &amp; Inventory SaaS.</span>
           </div>
         </div>
       </footer>

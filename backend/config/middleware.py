@@ -1,11 +1,17 @@
 import logging
+import uuid
 
 from django.core.cache import cache
 from django.http import JsonResponse
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from accounts.models import StoreMembership
-from config.tenant_context import clear_current_tenant, set_current_tenant
+from config.tenant_context import (
+    clear_correlation_id,
+    clear_current_tenant,
+    set_correlation_id,
+    set_current_tenant,
+)
 from tenants.models import PlatformConfig, Store
 
 logger = logging.getLogger(__name__)
@@ -38,6 +44,25 @@ def get_maintenance_state() -> dict:
         return fallback
 
 
+class RequestCorrelationMiddleware:
+    """Attaches a per-request correlation ID for structured logs and audit trails."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        raw_id = (request.META.get("HTTP_X_REQUEST_ID") or "").strip()
+        cid = raw_id[:64] if raw_id else uuid.uuid4().hex[:16]
+        request.correlation_id = cid
+        set_correlation_id(cid)
+        try:
+            response = self.get_response(request)
+            response["X-Request-ID"] = cid
+            return response
+        finally:
+            clear_correlation_id()
+
+
 class MaintenanceModeMiddleware:
     """Blocks non-admin API traffic with 503 when platform maintenance_mode is enabled."""
 
@@ -46,7 +71,11 @@ class MaintenanceModeMiddleware:
 
     def __call__(self, request):
         path = "/" + (request.path or "").lstrip("/").lower()
-        if path.startswith("/api/") and not path.startswith("/api/admin/"):
+        if (
+            path.startswith("/api/")
+            and not path.startswith("/api/admin/")
+            and not path.startswith("/api/health/")
+        ):
             state = get_maintenance_state()
             if state.get("maintenance_mode"):
                 return JsonResponse(
@@ -66,12 +95,20 @@ class TenantScopingMiddleware:
     EXEMPT_PREFIXES = (
         "/api/admin/",
         "/admin/",
+        "/api/health/",
+        "/api/public/",
         "/api/auth/login/",
         "/api/auth/refresh/",
         "/api/auth/me/",
         "/api/auth/forgot-password/",
         "/api/auth/reset-password/",
         "/api/auth/change-password/",
+        "/api/auth/register/",
+        "/api/auth/verify/",
+        "/api/auth/google/",
+        "/api/auth/identity/",
+        "/api/auth/onboarding/config/",
+        "/api/onboarding/",
     )
     BLOCKED_STORE_STATUSES = {"SUSPENDED", "PENDING_DELETION", "DELETED"}
 

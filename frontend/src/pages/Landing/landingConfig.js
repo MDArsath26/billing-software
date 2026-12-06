@@ -1,12 +1,10 @@
 export const ONBOARDING_ROUTES = {
   login: "/login",
-  // Set VITE_PUBLIC_REGISTER_ROUTE="/register" (or update this default) once the
-  // public self-service onboarding route is implemented in App.jsx.
-  register: import.meta.env.VITE_PUBLIC_REGISTER_ROUTE || null,
+  register: import.meta.env.VITE_PUBLIC_REGISTER_ROUTE || "/register",
   startTrial:
     import.meta.env.VITE_PUBLIC_TRIAL_ROUTE ||
     import.meta.env.VITE_PUBLIC_REGISTER_ROUTE ||
-    null,
+    "/register",
 };
 
 export const NAV_ITEMS = [

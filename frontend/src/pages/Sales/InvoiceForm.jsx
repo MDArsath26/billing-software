@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useRef } from "react";
-import { useNavigate, useParams, Link } from "react-router-dom";
-import { ArrowLeft, Save, Trash2, Plus, Search, Printer } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, Ban, Layers, Printer, RotateCcw, Save, Search, Trash2, X } from "lucide-react";
 import { useReactToPrint } from "react-to-print";
+import { useAuth } from "../../context/AuthContext";
 import api from "../../services/api";
 import InvoicePrint from "./InvoicePrint";
 import "./Sales.css";
@@ -9,109 +10,103 @@ import "./Sales.css";
 const InvoiceForm = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const isEditMode = !!id;
+  const { hasPermission } = useAuth();
+  const isEditMode = Boolean(id);
+  const canReturn = hasPermission("invoices.return");
 
-  // Ref for printing
-  const componentRef = useRef();
+  const componentRef = useRef(null);
+  const idempotencyKeyRef = useRef(
+    typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `inv-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  );
 
   const handlePrint = useReactToPrint({
+    contentRef: componentRef,
     content: () => componentRef.current,
     documentTitle: `Invoice-${id}`,
   });
 
   const [formData, setFormData] = useState({
+    customer_id: null,
     customer_name: "",
     customer_phone: "",
     customer_address: "",
     payment_method: "CASH",
+    is_gst_enabled: false,
+    tax_inclusive: false,
+    gst_type: "INTRA_STATE",
     items: [],
     subtotal: 0,
     tax_amount: 0,
+    cgst_amount: 0,
+    sgst_amount: 0,
+    igst_amount: 0,
     discount_amount: 0,
     total: 0,
-    invoice_no: "", // Added for print
-    created_at: new Date().toISOString() // Added for print
+    invoice_no: "",
+    status: "COMPLETED",
+    returns: [],
+    created_at: new Date().toISOString(),
   });
 
   const [searchTerm, setSearchTerm] = useState("");
   const [products, setProducts] = useState([]);
   const [searchResults, setSearchResults] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const [storeSettings, setStoreSettings] = useState(null);
   const [customers, setCustomers] = useState([]);
   const [customerSearchTerm, setCustomerSearchTerm] = useState("");
   const [customerSearchResults, setCustomerSearchResults] = useState([]);
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
 
-  // Category Filter State
   const [categories, setCategories] = useState([]);
-  const [subcategories, setSubcategories] = useState([]); // map or list? let's use list for selected category
+  const [subcategories, setSubcategories] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [selectedSubCategory, setSelectedSubCategory] = useState(null);
 
-  useEffect(() => {
-    const fetchSettings = async () => {
-        try {
-            const response = await api.get("/api/auth/settings/");
-            setStoreSettings(response.data);
-        } catch (error) {
-            console.error("Error fetching settings", error);
-        }
-    };
-    
-    const fetchCustomers = async () => {
-        try {
-            const response = await api.get("/api/customers/");
-            setCustomers(response.data);
-        } catch (error) {
-            console.error("Error fetching customers", error);
-        }
-    };
+  // Clothing Variant Picker Modal
+  const [variantPickerProduct, setVariantPickerProduct] = useState(null);
 
-    const fetchCategories = async () => {
-        try {
-            const response = await api.get("/api/products/categories/");
-            setCategories(response.data);
-        } catch (error) {
-            console.error("Error fetching categories", error);
-        }
-    };
+  // Return & Cancel Modals (View Mode)
+  const [returnModalOpen, setReturnModalOpen] = useState(false);
+  const [returnReason, setReturnReason] = useState("");
+  const [returnMethod, setReturnMethod] = useState("CASH");
+  const [returnLines, setReturnLines] = useState([]);
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelRestock, setCancelRestock] = useState(true);
 
-    fetchSettings();
-    fetchCustomers();
-    fetchCategories();
-  }, []);
-
-  // Fetch all products for search
-  useEffect(() => {
-    const fetchProducts = async () => {
-      try {
-        const response = await api.get("/api/products/");
-        setProducts(response.data);
-      } catch (error) {
-        console.error("Error fetching products", error);
-      }
-    };
-    fetchProducts();
-  }, []);
-
-  // Helper to recalculate totals
-  const calculateTotals = (currentItems, discount = 0) => {
+  const calculateTotals = useCallback(
+    (currentItems, discount = 0, gstEnabled = false, taxInclusive = false) => {
       let subtotal = 0;
       let taxAmount = 0;
-  
+
       const calculatedItems = currentItems.map((item) => {
         const qty = parseFloat(item.qty) || 0;
         const price = parseFloat(item.unit_price) || 0;
-        const gst = parseFloat(item.gst_rate) || 0;
-  
-        const lineSubtotal = qty * price;
-        const lineTax = (lineSubtotal * gst) / 100;
-        const lineTotal = lineSubtotal + lineTax;
-  
+        const gst = gstEnabled ? parseFloat(item.gst_rate) || 0 : 0;
+
+        let lineSubtotal = qty * price;
+        let lineTax = 0;
+        let lineTotal = lineSubtotal;
+
+        if (gstEnabled && gst > 0) {
+          if (taxInclusive) {
+            lineTotal = qty * price;
+            lineSubtotal = lineTotal / (1 + gst / 100);
+            lineTax = lineTotal - lineSubtotal;
+          } else {
+            lineSubtotal = qty * price;
+            lineTax = (lineSubtotal * gst) / 100;
+            lineTotal = lineSubtotal + lineTax;
+          }
+        }
+
         subtotal += lineSubtotal;
         taxAmount += lineTax;
-  
+
         return {
           ...item,
           line_subtotal: lineSubtotal,
@@ -119,188 +114,343 @@ const InvoiceForm = () => {
           line_total: lineTotal,
         };
       });
-  
-      const total = subtotal + taxAmount - (parseFloat(discount) || 0);
-  
+
+      const total = Math.max(0, subtotal + taxAmount - (parseFloat(discount) || 0));
       return {
-          items: calculatedItems,
-          subtotal,
-          tax_amount: taxAmount,
-          total: Math.max(0, total)
+        items: calculatedItems,
+        subtotal,
+        tax_amount: taxAmount,
+        total,
       };
-  };
+    },
+    []
+  );
+
+  const fetchInvoiceDetail = useCallback(async () => {
+    if (!id) return;
+    setLoading(true);
+    try {
+      const response = await api.get(`/api/invoices/${id}/`);
+      const data = response.data;
+      setFormData({
+        ...data,
+        customer_name: data.customer_name || "",
+        customer_phone: data.customer_phone || "",
+        customer_address: data.customer_address || "",
+        subtotal: parseFloat(data.subtotal || 0),
+        tax_amount: parseFloat(data.tax_amount || 0),
+        cgst_amount: parseFloat(data.cgst_amount || 0),
+        sgst_amount: parseFloat(data.sgst_amount || 0),
+        igst_amount: parseFloat(data.igst_amount || 0),
+        discount_amount: parseFloat(data.discount_amount || 0),
+        total: parseFloat(data.total || 0),
+        items: (data.items || []).map((it) => ({
+          ...it,
+          unit_price: parseFloat(it.unit_price || 0),
+          gst_rate: parseFloat(it.gst_rate || 0),
+          line_total: parseFloat(it.line_total || 0),
+        })),
+      });
+    } catch {
+      setError("Failed to fetch invoice details.");
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
 
   useEffect(() => {
-    if (isEditMode) {
-      const fetchInvoice = async () => {
-        setLoading(true);
-        try {
-            const response = await api.get(`/api/invoices/${id}/`);
-            const data = response.data;
-            // Sanitize null values to prevent empty inputs if backend sends null
-            setFormData({
-                ...data,
-                customer_name: data.customer_name || "",
-                customer_phone: data.customer_phone || "",
-                // Recalculate to ensure numbers and consistency
-                ...calculateTotals(data.items || [], data.discount_amount || 0)
-            });
-            // Also set products list if needed, but we already fetch all products above separately.
-        } catch (error) {
-            console.error("Error fetching invoice", error);
-        } finally {
-            setLoading(false);
+    api
+      .get("/api/auth/settings/")
+      .then((res) => {
+        setStoreSettings(res.data);
+        if (!isEditMode) {
+          setFormData((prev) => ({
+            ...prev,
+            is_gst_enabled: Boolean(res.data?.gst_enabled),
+            tax_inclusive: Boolean(res.data?.tax_inclusive),
+            gst_type: res.data?.gst_type || "INTRA_STATE",
+          }));
         }
-      };
-      fetchInvoice();
-    }
-  }, [isEditMode, id]);
+      })
+      .catch(() => {});
 
-  // Fetch subcategories when category changes
+    if (!isEditMode) {
+      api.get("/api/customers/").then((res) => setCustomers(res.data)).catch(() => {});
+      api.get("/api/products/categories/").then((res) => setCategories(res.data)).catch(() => {});
+      api.get("/api/products/").then((res) => setProducts(res.data)).catch(() => {});
+    }
+  }, [isEditMode]);
+
+  useEffect(() => {
+    if (isEditMode) fetchInvoiceDetail();
+  }, [isEditMode, fetchInvoiceDetail]);
+
   useEffect(() => {
     if (selectedCategory) {
-        const fetchSubs = async () => {
-            try {
-                const response = await api.get(`/api/products/subcategories/?category_id=${selectedCategory}`);
-                setSubcategories(response.data);
-            } catch (err) {
-                console.error("Failed to load subcategories");
-            }
-        };
-        fetchSubs();
+      api
+        .get(`/api/products/subcategories/?category_id=${selectedCategory}`)
+        .then((res) => setSubcategories(res.data))
+        .catch(() => setSubcategories([]));
     } else {
-        setSubcategories([]);
+      setSubcategories([]);
     }
-    setSelectedSubCategory(null); // Reset subcat when cat changes
+    setSelectedSubCategory(null);
   }, [selectedCategory]);
 
-  // Search & Filter Logic
   useEffect(() => {
     let results = products;
-
-    // 1. Filter by Category
     if (selectedCategory) {
-        results = results.filter(p => p.category_id === selectedCategory);
+      results = results.filter((p) => p.category_id === selectedCategory);
     }
-
-    // 2. Filter by Subcategory
     if (selectedSubCategory) {
-        results = results.filter(p => p.subcategory_id === selectedSubCategory);
+      results = results.filter((p) => p.subcategory_id === selectedSubCategory);
     }
-
-    // 3. Filter by Search Term
     if (searchTerm.length > 0) {
-        results = results.filter(
-            (p) =>
-              p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-              p.sku.toLowerCase().includes(searchTerm.toLowerCase())
-        );
-    } else {
-        // If no search term, should we show all filtered by category?
-        // Yes, if category is selected, show all in that category.
-        // If no category and no search, show top 5 recent (original logic) OR empty?
-        // User request says: "Instead of showing 500 products randomly... click Groceries... click Snacks... show snack products"
-        // So if category IS selected, show ALL matches.
-        if (!selectedCategory) {
-             results = results.slice(0, 5); // Default recent/top 5 if no filter
-        }
+      const q = searchTerm.toLowerCase();
+      results = results.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.sku.toLowerCase().includes(q) ||
+          (p.barcode && p.barcode.toLowerCase().includes(q)) ||
+          (p.variants || []).some(
+            (v) =>
+              v.sku.toLowerCase().includes(q) ||
+              (v.barcode && v.barcode.toLowerCase().includes(q))
+          )
+      );
+    } else if (!selectedCategory) {
+      results = results.slice(0, 6);
     }
-    
     setSearchResults(results);
   }, [searchTerm, products, selectedCategory, selectedSubCategory]);
 
+  const addResolvedItemToCart = (product, variant = null) => {
+    const unitPrice = parseFloat(variant ? variant.selling_price : product.selling_price);
+    const sku = variant ? variant.sku : product.sku;
+    const variantLabel = variant ? [variant.size, variant.colour].filter(Boolean).join(" / ") : "";
+    const variantId = variant ? variant.id : null;
 
-
-  const addItem = (product) => {
-    const newItem = {
-      product_id: product.id,
-      name: product.name,
-      sku: product.sku,
-      qty: 1,
-      unit_price: parseFloat(product.selling_price),
-      gst_rate: parseFloat(product.gst_rate) || 0,
-      line_subtotal: 0,
-      line_tax: 0,
-      line_total: 0,
-    };
-    
-    // Check if item already exists
-    const existingItemIndex = formData.items.findIndex(item => item.product_id === product.id);
-    let newItems = [...formData.items];
-    
-    if (existingItemIndex >= 0) {
-        newItems[existingItemIndex].qty += 1;
+    const existingIdx = formData.items.findIndex(
+      (item) => item.product_id === product.id && (item.variant_id || null) === variantId
+    );
+    const newItems = [...formData.items];
+    if (existingIdx >= 0) {
+      newItems[existingIdx] = { ...newItems[existingIdx], qty: Number(newItems[existingIdx].qty) + 1 };
     } else {
-        newItems.push(newItem);
+      newItems.push({
+        product_id: product.id,
+        variant_id: variantId,
+        variant_label: variantLabel,
+        name: product.name,
+        sku,
+        qty: 1,
+        unit_price: unitPrice,
+        gst_rate: parseFloat(product.gst_rate) || 0,
+      });
     }
 
-    const calculated = calculateTotals(newItems, formData.discount_amount);
+    const calculated = calculateTotals(
+      newItems,
+      formData.discount_amount,
+      formData.is_gst_enabled,
+      formData.tax_inclusive
+    );
     setFormData((prev) => ({ ...prev, ...calculated }));
     setSearchTerm("");
-    setSearchResults([]);
+    setVariantPickerProduct(null);
+  };
+
+  const handleSelectProduct = (product) => {
+    if (product.has_variants && product.variants?.length > 0) {
+      setVariantPickerProduct(product);
+    } else {
+      addResolvedItemToCart(product, null);
+    }
+  };
+
+  const handleBarcodeKeyDown = (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return;
+
+    // Exact match on variant barcode/SKU or product barcode/SKU
+    for (const p of products) {
+      if (p.variants?.length) {
+        const matchedVar = p.variants.find(
+          (v) => v.sku.toLowerCase() === q || (v.barcode && v.barcode.toLowerCase() === q)
+        );
+        if (matchedVar) {
+          addResolvedItemToCart(p, matchedVar);
+          return;
+        }
+      }
+      if (p.sku.toLowerCase() === q || (p.barcode && p.barcode.toLowerCase() === q)) {
+        handleSelectProduct(p);
+        return;
+      }
+    }
   };
 
   const removeItem = (index) => {
     const newItems = formData.items.filter((_, i) => i !== index);
-    const calculated = calculateTotals(newItems, formData.discount_amount);
+    const calculated = calculateTotals(
+      newItems,
+      formData.discount_amount,
+      formData.is_gst_enabled,
+      formData.tax_inclusive
+    );
     setFormData((prev) => ({ ...prev, ...calculated }));
   };
 
-  const updateItem = (index, field, value) => {
-    const newItems = [...formData.items];
-    newItems[index][field] = value;
-    const calculated = calculateTotals(newItems, formData.discount_amount);
+  const updateItemQty = (index, value) => {
+    const newItems = formData.items.map((it, i) =>
+      i === index ? { ...it, qty: Math.max(1, parseInt(value, 10) || 1) } : it
+    );
+    const calculated = calculateTotals(
+      newItems,
+      formData.discount_amount,
+      formData.is_gst_enabled,
+      formData.tax_inclusive
+    );
     setFormData((prev) => ({ ...prev, ...calculated }));
   };
 
   const handleDiscountChange = (e) => {
-      const discount = parseFloat(e.target.value) || 0;
-      const calculated = calculateTotals(formData.items, discount);
-      setFormData((prev) => ({ ...prev, discount_amount: discount, ...calculated }));
+    const discount = Math.max(0, parseFloat(e.target.value) || 0);
+    const calculated = calculateTotals(
+      formData.items,
+      discount,
+      formData.is_gst_enabled,
+      formData.tax_inclusive
+    );
+    setFormData((prev) => ({ ...prev, discount_amount: discount, ...calculated }));
   };
 
-  // Customer Search Logic
   useEffect(() => {
-    if (customerSearchTerm.length === 0) {
-        setCustomerSearchResults([]);
-        setShowCustomerDropdown(false);
+    if (!customerSearchTerm) {
+      setCustomerSearchResults([]);
+      setShowCustomerDropdown(false);
     } else {
-        const results = customers.filter(
-            (c) =>
-              c.name.toLowerCase().includes(customerSearchTerm.toLowerCase()) ||
-              c.phone.includes(customerSearchTerm)
-        );
-        setCustomerSearchResults(results);
-        setShowCustomerDropdown(true);
+      const q = customerSearchTerm.toLowerCase();
+      setCustomerSearchResults(
+        customers.filter(
+          (c) => c.name.toLowerCase().includes(q) || c.phone.includes(customerSearchTerm)
+        )
+      );
+      setShowCustomerDropdown(true);
     }
   }, [customerSearchTerm, customers]);
 
   const selectCustomer = (customer) => {
-      setFormData(prev => ({
-          ...prev,
-          customer_name: customer.name,
-          customer_phone: customer.phone,
-          customer_address: customer.address || ""
-      }));
-      setCustomerSearchTerm("");
-      setShowCustomerDropdown(false);
+    setFormData((prev) => ({
+      ...prev,
+      customer_id: customer.id,
+      customer_name: customer.name,
+      customer_phone: customer.phone,
+      customer_address: customer.address || "",
+    }));
+    setCustomerSearchTerm("");
+    setShowCustomerDropdown(false);
   };
-
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError("");
     if (formData.items.length === 0) {
-        alert("Please add at least one item");
-        return;
+      setError("Please add at least one item to create a bill.");
+      return;
     }
     setLoading(true);
     try {
-      await api.post("/api/invoices/", formData);
-      navigate("/sales");
-    } catch (error) {
-      console.error("Error creating invoice", error);
-      const errorMessage = error.response?.data?.detail || "Failed to create invoice";
-      alert(errorMessage);
+      const payload = {
+        is_gst_enabled: formData.is_gst_enabled,
+        tax_inclusive: formData.tax_inclusive,
+        gst_type: formData.gst_type,
+        customer_id: formData.customer_id,
+        customer_name: formData.customer_name,
+        customer_phone: formData.customer_phone,
+        customer_address: formData.customer_address,
+        payment_method: formData.payment_method,
+        discount_amount: formData.discount_amount,
+        items: formData.items.map((it) => ({
+          product_id: it.product_id,
+          variant_id: it.variant_id || null,
+          qty: Number(it.qty),
+        })),
+      };
+      const res = await api.post("/api/invoices/", payload, {
+        headers: { "Idempotency-Key": idempotencyKeyRef.current },
+      });
+      navigate(`/sales/${res.data.id}`);
+    } catch (err) {
+      setError(err?.response?.data?.detail || "Failed to create invoice.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const openReturnModal = () => {
+    const lines = formData.items
+      .map((it) => ({
+        product_id: it.product_id,
+        variant_id: it.variant_id || null,
+        name: it.name,
+        sku: it.sku,
+        max_qty: Math.max(0, Number(it.qty) - Number(it.returned_qty || 0)),
+        qty: 0,
+        restock: true,
+      }))
+      .filter((l) => l.max_qty > 0);
+    setReturnLines(lines);
+    setReturnReason("");
+    setReturnModalOpen(true);
+  };
+
+  const handleProcessReturn = async (e) => {
+    e.preventDefault();
+    const selected = returnLines
+      .filter((l) => Number(l.qty) > 0)
+      .map((l) => ({
+        product_id: l.product_id,
+        variant_id: l.variant_id,
+        qty: Number(l.qty),
+        restock: l.restock,
+      }));
+    if (selected.length === 0) {
+      setError("Enter a return quantity for at least one item.");
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      await api.post(`/api/invoices/${id}/returns/`, {
+        reason: returnReason.trim(),
+        refund_method: returnMethod,
+        items: selected,
+      });
+      setReturnModalOpen(false);
+      await fetchInvoiceDetail();
+    } catch (err) {
+      setError(err?.response?.data?.detail || "Failed to process return.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCancelInvoice = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    try {
+      await api.post(`/api/invoices/${id}/cancel/`, {
+        reason: cancelReason.trim(),
+        restock: cancelRestock,
+      });
+      setCancelModalOpen(false);
+      await fetchInvoiceDetail();
+    } catch (err) {
+      setError(err?.response?.data?.detail || "Failed to cancel invoice.");
     } finally {
       setLoading(false);
     }
@@ -308,230 +458,296 @@ const InvoiceForm = () => {
 
   return (
     <div className="page-container">
-      <div className="page-header">
-        <div className="flex-row gap-4">
+      <div className="page-header flex-wrap gap-3">
+        <div className="flex-row gap-3">
           <Link to="/sales" className="btn btn-secondary">
             <ArrowLeft size={18} />
             <span>Back</span>
           </Link>
-          <h1>{isEditMode ? "View Invoice" : "New Invoice"}</h1>
+          <div>
+            <h1>
+              {isEditMode
+                ? `Invoice ${formData.invoice_no || ""}`
+                : "POS Counter Checkout"}
+            </h1>
+            {isEditMode && (
+              <span
+                className={`kn-pill ${
+                  formData.status === "CANCELLED"
+                    ? "kn-pill--danger"
+                    : formData.status?.includes("RETURN")
+                    ? "kn-pill--warning"
+                    : "kn-pill--success"
+                }`}
+              >
+                {formData.status}
+              </span>
+            )}
+          </div>
         </div>
-        
-        {/* Print Button */}
+
         {isEditMode && (
-         <button onClick={handlePrint} className="btn btn-primary">
-            <Printer size={18} />
-            <span>Print Invoice</span>
-         </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={handlePrint} className="btn btn-primary">
+              <Printer size={17} />
+              <span>Print Receipt</span>
+            </button>
+            {canReturn &&
+              formData.status !== "CANCELLED" &&
+              formData.status !== "RETURNED" && (
+                <>
+                  <button
+                    type="button"
+                    onClick={openReturnModal}
+                    className="btn btn-secondary"
+                  >
+                    <RotateCcw size={16} />
+                    <span>Process Return</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCancelReason("");
+                      setCancelModalOpen(true);
+                    }}
+                    className="btn btn-danger"
+                  >
+                    <Ban size={16} />
+                    <span>Cancel Invoice</span>
+                  </button>
+                </>
+              )}
+          </div>
         )}
       </div>
 
+      {error && <div className="kn-alert kn-alert--error">{error}</div>}
+
       <form onSubmit={handleSubmit} className="invoice-grid">
-        {loading && <div className="fixed inset-0 bg-white/50 z-50 flex items-center justify-center">Loading...</div>}
-        
-        {/* Left Column: Items */}
         <div className="card p-6">
           {!isEditMode && (
-          <div className="form-group mb-4 search-input-wrapper">
-            
-            {/* Category Filters */}
-            <div className="category-filters mb-3">
+            <div className="form-group mb-4 search-input-wrapper">
+              <div className="category-filters mb-3">
                 <div className="flex gap-2 overflow-x-auto pb-2">
-                    <button 
-                        type="button"
-                        className={`px-3 py-1 rounded-full text-sm border whitespace-nowrap ${!selectedCategory ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 hover:bg-gray-50'}`}
-                        onClick={() => setSelectedCategory(null)}
-                    >
-                        All
-                    </button>
-                    {categories.map(cat => (
-                        <button 
-                            key={cat.id}
-                            type="button"
-                            className={`px-3 py-1 rounded-full text-sm border whitespace-nowrap ${selectedCategory === cat.id ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 hover:bg-gray-50'}`}
-                            onClick={() => setSelectedCategory(cat.id)}
-                        >
-                            {cat.name}
-                        </button>
-                    ))}
-                </div>
-                
-                {/* Subcategory Filters */}
-                {selectedCategory && subcategories.length > 0 && (
-                    <div className="flex gap-2 overflow-x-auto mt-2">
-                         <button 
-                            type="button"
-                            className={`px-3 py-0.5 rounded-full text-xs border ${!selectedSubCategory ? 'bg-gray-600 text-white' : 'bg-gray-100 text-gray-600'}`}
-                            onClick={() => setSelectedSubCategory(null)}
-                        >
-                            All {categories.find(c => c.id === selectedCategory)?.name}
-                        </button>
-                        {subcategories.map(sub => (
-                             <button 
-                                key={sub.id}
-                                type="button"
-                                className={`px-3 py-0.5 rounded-full text-xs border ${selectedSubCategory === sub.id ? 'bg-gray-600 text-white' : 'bg-gray-100 text-gray-600'}`}
-                                onClick={() => setSelectedSubCategory(sub.id)}
-                            >
-                                {sub.name}
-                            </button>
-                        ))}
-                    </div>
-                )}
-            </div>
-
-            <label>Add Product</label>
-            <div className="input-wrapper">
-                <Search className="input-icon" size={18} />
-                <input
-                type="text"
-                placeholder="Search by name or SKU..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                onFocus={() => {
-                    if (searchResults.length === 0 && products.length > 0) {
-                        setSearchResults(products.slice(0, 5));
-                    }
-                }}
-                />
-            </div>
-            
-            {/* Show message if no products exist at all */}
-            {products.length === 0 && (
-                <div className="text-sm text-gray-500 mt-2">
-                    No products found. <Link to="/products/new" className="text-blue-600 underline">Add a product</Link> first.
-                </div>
-            )}
-            
-            {/* Show dropdown if we have results */}
-            {searchResults.length > 0 && (
-              <div className="product-search-dropdown">
-                {searchResults.map((product) => (
-                  <div
-                    key={product.id}
-                    className="dropdown-item"
-                    onClick={() => addItem(product)}
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${
+                      !selectedCategory ? "btn-primary" : "btn-secondary"
+                    }`}
+                    onClick={() => setSelectedCategory(null)}
                   >
-                    <div className="font-medium">{product.name}</div>
-                    <div className="text-sm text-gray-500">
-                      SKU: {product.sku} | Price: ₹{product.selling_price} | Stock: {product.stock_qty}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Show 'No matches' if search is active but no results */}
-            {searchTerm.length > 0 && searchResults.length === 0 && products.length > 0 && (
-                <div className="product-search-dropdown">
-                    <div className="dropdown-item p-3 text-gray-500 cursor-default hover:bg-white text-center">
-                        No matching products found.
-                    </div>
+                    All Items
+                  </button>
+                  {categories.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      className={`btn btn-sm ${
+                        selectedCategory === cat.id ? "btn-primary" : "btn-secondary"
+                      }`}
+                      onClick={() => setSelectedCategory(cat.id)}
+                    >
+                      {cat.name}
+                    </button>
+                  ))}
                 </div>
-            )}
-          </div>
+
+                {selectedCategory && subcategories.length > 0 && (
+                  <div className="flex gap-2 overflow-x-auto mt-2">
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${
+                        !selectedSubCategory ? "btn-primary" : "btn-secondary"
+                      }`}
+                      onClick={() => setSelectedSubCategory(null)}
+                    >
+                      All
+                    </button>
+                    {subcategories.map((sub) => (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        className={`btn btn-sm ${
+                          selectedSubCategory === sub.id ? "btn-primary" : "btn-secondary"
+                        }`}
+                        onClick={() => setSelectedSubCategory(sub.id)}
+                      >
+                        {sub.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <label>Scan Barcode or Search Product / SKU</label>
+              <div className="kn-input-wrap">
+                <Search className="kn-input-icon" size={18} />
+                <input
+                  type="text"
+                  placeholder="Scan barcode or type name / SKU (press Enter to add)..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onKeyDown={handleBarcodeKeyDown}
+                />
+              </div>
+
+              {products.length === 0 && (
+                <div className="text-sm text-gray-500 mt-2">
+                  No products found.{" "}
+                  <Link to="/products/new" className="text-blue-600 font-semibold">
+                    Add a product
+                  </Link>{" "}
+                  first.
+                </div>
+              )}
+
+              {searchResults.length > 0 && (
+                <div className="product-search-dropdown">
+                  {searchResults.map((product) => (
+                    <div
+                      key={product.id}
+                      className="dropdown-item flex justify-between items-center"
+                      onClick={() => handleSelectProduct(product)}
+                    >
+                      <div>
+                        <div className="font-semibold">
+                          {product.name}{" "}
+                          {product.has_variants && product.variants?.length > 0 && (
+                            <span className="kn-pill kn-pill--info">
+                              <Layers size={11} /> {product.variants.length} sizes
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-gray-500">
+                          SKU: {product.sku} · Stock: {product.stock_qty}
+                        </div>
+                      </div>
+                      <div className="font-bold tabular-nums">₹{product.selling_price}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
 
           <div className="table-responsive">
             <table className="invoice-items-table">
               <thead>
                 <tr>
-                  <th>Product</th>
-                  <th style={{ width: "100px" }}>Price</th>
+                  <th>Product / Variant</th>
+                  <th style={{ width: "95px" }}>Price</th>
                   <th style={{ width: "80px" }}>Qty</th>
-                  <th style={{ width: "80px" }}>GST %</th>
-                  <th style={{ width: "100px" }}>Total</th>
-                  <th style={{ width: "50px" }}></th>
+                  {formData.is_gst_enabled && <th style={{ width: "75px" }}>GST %</th>}
+                  <th style={{ width: "105px" }}>Total</th>
+                  {!isEditMode && <th style={{ width: "44px" }}></th>}
                 </tr>
               </thead>
               <tbody>
                 {formData.items.map((item, index) => (
-                  <tr key={index}>
+                  <tr key={`${item.product_id}-${item.variant_id || index}`}>
                     <td>
-                      <div className="font-medium">{item.name}</div>
-                      <small>{item.sku}</small>
+                      <div className="font-semibold">{item.name}</div>
+                      {item.variant_label && (
+                        <div className="text-xs text-blue-600 font-medium">
+                          {item.variant_label}
+                        </div>
+                      )}
+                      <small className="text-gray-500">
+                        SKU: {item.sku}
+                        {Number(item.returned_qty || 0) > 0 &&
+                          ` · Returned: ${item.returned_qty}`}
+                      </small>
                     </td>
+                    <td className="tabular-nums">₹{Number(item.unit_price).toFixed(2)}</td>
                     <td>
                       <input
                         type="number"
-                        className="w-full border rounded p-1"
-                        value={item.unit_price}
-                        readOnly={isEditMode}
-                        onChange={(e) =>
-                          updateItem(index, "unit_price", e.target.value)
-                        }
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        className="w-full border rounded p-1"
                         min="1"
                         value={item.qty}
                         readOnly={isEditMode}
-                        onChange={(e) => updateItem(index, "qty", e.target.value)}
+                        onChange={(e) => updateItemQty(index, e.target.value)}
                       />
                     </td>
-                    <td>{item.gst_rate}%</td>
-                    <td>₹{item.line_total.toFixed(2)}</td>
-                    <td>
-                      {!isEditMode && (
-                      <button
-                        type="button"
-                        onClick={() => removeItem(index)}
-                        className="text-red-500 hover:text-red-700"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                      )}
+                    {formData.is_gst_enabled && (
+                      <td className="tabular-nums">{item.gst_rate}%</td>
+                    )}
+                    <td className="font-semibold tabular-nums">
+                      ₹{Number(item.line_total || 0).toFixed(2)}
                     </td>
+                    {!isEditMode && (
+                      <td>
+                        <button
+                          type="button"
+                          onClick={() => removeItem(index)}
+                          className="btn-icon btn-icon-danger"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
                 {formData.items.length === 0 && (
-                    <tr>
-                        <td colSpan="6" className="text-center py-4 text-gray-500">No items added</td>
-                    </tr>
+                  <tr>
+                    <td
+                      colSpan={formData.is_gst_enabled ? 6 : 5}
+                      className="text-center py-4 text-gray-500"
+                    >
+                      Scan or select products to build the bill
+                    </td>
+                  </tr>
                 )}
               </tbody>
             </table>
           </div>
+
+          {isEditMode && formData.returns?.length > 0 && (
+            <div className="mt-6 pt-4 border-t">
+              <h3 className="text-sm font-bold mb-2">Credit Notes &amp; Returns</h3>
+              {formData.returns.map((ret) => (
+                <div key={ret.id} className="p-3 rounded border bg-gray-50 mb-2 text-sm">
+                  <div className="flex justify-between font-semibold">
+                    <span>
+                      {ret.return_no} ({ret.return_type})
+                    </span>
+                    <span className="text-red-500 tabular-nums">-₹{ret.total_refund}</span>
+                  </div>
+                  <div className="text-xs text-gray-600 mt-1">Reason: {ret.reason}</div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* Right Column: Customer & Summary */}
         <div className="flex flex-col gap-4">
           <div className="card p-6">
-            <h3 className="text-lg font-semibold mb-4">Customer Details</h3>
+            <h3 className="text-lg font-semibold mb-4">Customer &amp; Payment</h3>
             <div className="form-group mb-3 relative">
-              <label>Name (Search existing or type new)</label>
+              <label>Customer Name</label>
               <input
                 type="text"
                 value={formData.customer_name}
                 readOnly={isEditMode}
                 onChange={(e) => {
-                  setFormData({ ...formData, customer_name: e.target.value });
+                  setFormData({ ...formData, customer_name: e.target.value, customer_id: null });
                   setCustomerSearchTerm(e.target.value);
                 }}
-                onFocus={() => {
-                    if (formData.customer_name) setCustomerSearchTerm(formData.customer_name);
-                }}
                 placeholder="Walk-in Customer"
-                className="w-full border rounded p-2"
                 autoComplete="off"
               />
-              {/* Customer Dropdown */}
               {!isEditMode && showCustomerDropdown && customerSearchResults.length > 0 && (
-                  <div className="absolute z-10 w-full bg-white border rounded shadow-lg max-h-48 overflow-y-auto mt-1">
-                      {customerSearchResults.map(customer => (
-                          <div 
-                            key={customer.id} 
-                            className="p-2 hover:bg-gray-100 cursor-pointer border-b"
-                            onClick={() => selectCustomer(customer)}
-                          >
-                              <div className="font-bold">{customer.name}</div>
-                              <div className="text-xs text-gray-500">{customer.phone}</div>
-                          </div>
-                      ))}
-                  </div>
+                <div className="absolute z-10 w-full bg-white border rounded shadow-lg max-h-48 overflow-y-auto mt-1">
+                  {customerSearchResults.map((customer) => (
+                    <div
+                      key={customer.id}
+                      className="p-2 border-b cursor-pointer"
+                      onClick={() => selectCustomer(customer)}
+                    >
+                      <div className="font-bold text-sm">{customer.name}</div>
+                      <div className="text-xs text-gray-500">{customer.phone}</div>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
             <div className="form-group mb-3">
@@ -540,10 +756,7 @@ const InvoiceForm = () => {
                 type="text"
                 value={formData.customer_phone}
                 readOnly={isEditMode}
-                onChange={(e) =>
-                  setFormData({ ...formData, customer_phone: e.target.value })
-                }
-                className="w-full border rounded p-2"
+                onChange={(e) => setFormData({ ...formData, customer_phone: e.target.value })}
               />
             </div>
             <div className="form-group mb-3">
@@ -552,70 +765,279 @@ const InvoiceForm = () => {
                 rows="2"
                 value={formData.customer_address}
                 readOnly={isEditMode}
-                onChange={(e) =>
-                  setFormData({ ...formData, customer_address: e.target.value })
-                }
-                className="w-full border rounded p-2"
-                placeholder="Customer Address..."
-              ></textarea>
+                onChange={(e) => setFormData({ ...formData, customer_address: e.target.value })}
+              />
             </div>
-             <div className="form-group">
+            <div className="form-group">
               <label>Payment Method</label>
               <select
                 value={formData.payment_method}
                 disabled={isEditMode}
-                onChange={(e) =>
-                  setFormData({ ...formData, payment_method: e.target.value })
-                }
-                className="w-full border rounded p-2"
+                onChange={(e) => setFormData({ ...formData, payment_method: e.target.value })}
               >
                 <option value="CASH">Cash</option>
                 <option value="UPI">UPI</option>
                 <option value="CARD">Card</option>
+                <option value="SPLIT">Split</option>
               </select>
             </div>
           </div>
 
           <div className="invoice-summary">
-            <h3 className="text-lg font-semibold mb-4">Summary</h3>
+            <div className="flex justify-between items-center mb-3">
+              <h3 className="text-lg font-semibold mb-0">Bill Summary</h3>
+              <span className={`kn-pill ${formData.is_gst_enabled ? "kn-pill--info" : "kn-pill--neutral"}`}>
+                {formData.is_gst_enabled
+                  ? formData.tax_inclusive
+                    ? "GST Inclusive"
+                    : "GST Exclusive"
+                  : "Non-GST Bill"}
+              </span>
+            </div>
             <div className="summary-row">
               <span>Subtotal</span>
-              <span>₹{formData.subtotal.toFixed(2)}</span>
+              <span className="tabular-nums">₹{Number(formData.subtotal || 0).toFixed(2)}</span>
             </div>
+            {formData.is_gst_enabled && (
+              <div className="summary-row">
+                <span>Tax (GST)</span>
+                <span className="tabular-nums">₹{Number(formData.tax_amount || 0).toFixed(2)}</span>
+              </div>
+            )}
             <div className="summary-row">
-              <span>Tax (GST)</span>
-              <span>₹{formData.tax_amount.toFixed(2)}</span>
-            </div>
-            <div className="summary-row">
-                <span>Discount</span>
-                <input 
-                    type="number" 
-                    className="w-24 border rounded p-1 text-right"
-                    value={formData.discount_amount}
-                    readOnly={isEditMode}
-                    onChange={handleDiscountChange}
-                />
+              <span>Discount</span>
+              <input
+                type="number"
+                className="w-24 text-right tabular-nums"
+                value={formData.discount_amount}
+                readOnly={isEditMode}
+                onChange={handleDiscountChange}
+              />
             </div>
             <div className="summary-row total">
               <span>Grand Total</span>
-              <span>₹{formData.total.toFixed(2)}</span>
+              <span className="tabular-nums">₹{Number(formData.total || 0).toFixed(2)}</span>
             </div>
 
             {!isEditMode && (
-            <button
-              type="submit"
-              className="btn btn-primary w-full mt-6 justify-center"
-              disabled={loading}
-            >
-              <Save size={18} />
-              <span>{loading ? "Processing..." : "Create Invoice"}</span>
-            </button>
+              <button
+                type="submit"
+                className="btn btn-primary w-full mt-4"
+                disabled={loading}
+              >
+                <Save size={18} />
+                <span>{loading ? "Processing..." : "Complete & Issue Invoice"}</span>
+              </button>
             )}
           </div>
         </div>
       </form>
 
-      {/* Hidden Print Component */}
+      {/* Variant Picker Modal */}
+      {variantPickerProduct && (
+        <div
+          className="kn-modal-backdrop"
+          onClick={() => setVariantPickerProduct(null)}
+        >
+          <div className="kn-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="kn-modal-header">
+              <h2>Select Size / Colour — {variantPickerProduct.name}</h2>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setVariantPickerProduct(null)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="flex flex-col gap-2">
+              {variantPickerProduct.variants.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  disabled={v.stock_qty <= 0}
+                  onClick={() => addResolvedItemToCart(variantPickerProduct, v)}
+                  className="p-3 border rounded flex justify-between items-center bg-gray-50"
+                >
+                  <div className="text-left">
+                    <div className="font-bold">
+                      {[v.size, v.colour].filter(Boolean).join(" / ") || v.sku}
+                    </div>
+                    <div className="text-xs text-gray-500">
+                      SKU: {v.sku} · Stock: {v.stock_qty}
+                    </div>
+                  </div>
+                  <div className="font-bold text-blue-600 tabular-nums">
+                    ₹{v.selling_price}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Return Modal */}
+      {returnModalOpen && (
+        <div className="kn-modal-backdrop" onClick={() => setReturnModalOpen(false)}>
+          <div className="kn-modal kn-modal--lg" onClick={(e) => e.stopPropagation()}>
+            <div className="kn-modal-header">
+              <h2>Process Return / Credit Note</h2>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setReturnModalOpen(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleProcessReturn} className="flex flex-col gap-3">
+              <div className="table-responsive border rounded">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Item</th>
+                      <th>Max Returnable</th>
+                      <th>Return Qty</th>
+                      <th>Restock</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {returnLines.map((line, idx) => (
+                      <tr key={line.sku}>
+                        <td>
+                          <div className="font-semibold">{line.name}</div>
+                          <div className="text-xs text-gray-500">{line.sku}</div>
+                        </td>
+                        <td>{line.max_qty}</td>
+                        <td>
+                          <input
+                            type="number"
+                            min="0"
+                            max={line.max_qty}
+                            value={line.qty}
+                            onChange={(e) => {
+                              const val = Math.min(
+                                line.max_qty,
+                                Math.max(0, parseInt(e.target.value, 10) || 0)
+                              );
+                              setReturnLines((prev) =>
+                                prev.map((r, i) => (i === idx ? { ...r, qty: val } : r))
+                              );
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={line.restock}
+                            onChange={(e) =>
+                              setReturnLines((prev) =>
+                                prev.map((r, i) =>
+                                  i === idx ? { ...r, restock: e.target.checked } : r
+                                )
+                              )
+                            }
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-sm font-semibold block mb-1">Refund Method</label>
+                  <select value={returnMethod} onChange={(e) => setReturnMethod(e.target.value)}>
+                    <option value="CASH">Cash</option>
+                    <option value="UPI">UPI</option>
+                    <option value="CARD">Card</option>
+                    <option value="STORE_CREDIT">Store Credit</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-sm font-semibold block mb-1">Return Reason *</label>
+                  <input
+                    type="text"
+                    value={returnReason}
+                    onChange={(e) => setReturnReason(e.target.value)}
+                    placeholder="e.g., Size exchange or defective stitch"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 mt-2">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setReturnModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={loading}>
+                  {loading ? "Processing..." : "Issue Credit Note"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Cancel Invoice Modal */}
+      {cancelModalOpen && (
+        <div className="kn-modal-backdrop" onClick={() => setCancelModalOpen(false)}>
+          <div className="kn-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="kn-modal-header">
+              <h2>Cancel Invoice {formData.invoice_no}</h2>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setCancelModalOpen(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleCancelInvoice} className="flex flex-col gap-3">
+              <div className="kn-alert kn-alert--warning">
+                Cancelling preserves the audit record and reverses the bill with a credit note.
+              </div>
+              <div>
+                <label className="text-sm font-semibold block mb-1">Cancellation Reason *</label>
+                <input
+                  type="text"
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="e.g., Duplicate bill or customer cancelled at counter"
+                  required
+                />
+              </div>
+              <label className="flex items-center gap-2 text-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={cancelRestock}
+                  onChange={(e) => setCancelRestock(e.target.checked)}
+                />
+                <span>Return all unreturned items back to inventory</span>
+              </label>
+              <div className="flex justify-end gap-2 mt-2">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setCancelModalOpen(false)}
+                >
+                  Back
+                </button>
+                <button type="submit" className="btn btn-danger" disabled={loading}>
+                  {loading ? "Cancelling..." : "Confirm Cancellation"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       <div style={{ display: "none" }}>
         <InvoicePrint ref={componentRef} invoice={formData} settings={storeSettings} />
       </div>

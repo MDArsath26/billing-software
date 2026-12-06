@@ -16,10 +16,11 @@ class PlatformAuditLog(Document):
     before_state = DictField(default=dict)
     after_state = DictField(default=dict)
     ip_address = StringField(default="")
+    correlation_id = StringField(default="")
     created_at = DateTimeField(default=datetime.utcnow)
 
     meta = {
         "collection": "platform_audit_logs",
-        "indexes": ["action", "actor_id", "actor_email", "store_id", "-created_at"],
+        "indexes": ["action", "actor_id", "actor_email", "store_id", "correlation_id", "-created_at"],
         "ordering": ["-created_at"],
     }

@@ -20,8 +20,9 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.models import StoreMembership, StoreProfile
+from accounts.models import StoreMembership, StoreProfile, SupportRequest
 from accounts.permissions import IsPlatformSuperAdmin
+from accounts.services.notifications import notify_store_owner
 from config.audit_logger import record_platform_audit
 from config.middleware import invalidate_maintenance_cache
 from config.tenant_context import tenant_scope
@@ -408,8 +409,8 @@ class AdminShopSlugCheckAPIView(APIView):
         )
 
 
-class AdminShopListCreateAPIView(APIView):
-    """Lists shops with server-side filtering/pagination and provisions new shops."""
+class AdminShopListAPIView(APIView):
+    """Lists self-registered and existing shops with server-side filtering and pagination (ADM-M3)."""
 
     permission_classes = [IsPlatformSuperAdmin]
 
@@ -495,155 +496,8 @@ class AdminShopListCreateAPIView(APIView):
             status=status.HTTP_200_OK,
         )
 
-    def post(self, request):
-        data = request.data or {}
-        name = (data.get("name") or "").strip()
-        slug = (data.get("slug") or "").strip().lower()
-        owner_name = (data.get("owner_name") or "").strip()
-        owner_email = (data.get("owner_email") or "").strip().lower()
-        owner_phone = (data.get("owner_phone") or "").strip()
-        plan_id = (data.get("plan_id") or "").strip()
-        initial_password = data.get("initial_password") or ""
-        city = (data.get("city") or "").strip()
-        legal_name = (data.get("legal_name") or name).strip()
-        initial_status = (data.get("status") or "ACTIVE").strip().upper()
-        plan_expires_raw = data.get("plan_expires_at")
 
-        errors = {}
-        if not name:
-            errors["name"] = ["Shop name is required."]
-        if not slug:
-            errors["slug"] = ["Store slug is required."]
-        elif not SLUG_REGEX.match(slug):
-            errors["slug"] = ["Slug must contain only lowercase letters, numbers, and hyphens."]
-        elif Store.objects(slug=slug).first():
-            errors["slug"] = ["This store slug is already taken."]
-
-        if not owner_email or "@" not in owner_email:
-            errors["owner_email"] = ["Valid owner email is required."]
-        if not owner_phone:
-            errors["owner_phone"] = ["Owner phone is required."]
-        if not plan_id:
-            errors["plan_id"] = ["Subscription plan is required."]
-        if initial_status not in STORE_STATUS_CHOICES:
-            errors["status"] = [f"Status must be one of {STORE_STATUS_CHOICES}."]
-
-        plan = None
-        if plan_id:
-            if _parse_object_id(plan_id):
-                plan = SubscriptionPlan.objects(id=plan_id).first()
-            if not plan:
-                plan = SubscriptionPlan.objects(code=plan_id.upper()).first()
-            if not plan:
-                errors["plan_id"] = ["Selected subscription plan not found."]
-
-        plan_expires_at = None
-        if plan_expires_raw:
-            try:
-                plan_expires_at = datetime.fromisoformat(str(plan_expires_raw).replace("Z", "+00:00")).replace(tzinfo=None)
-            except ValueError:
-                errors["plan_expires_at"] = ["Invalid expiry date format (expected ISO-8601)."]
-
-        if errors:
-            return Response(errors, status=status.HTTP_400_BAD_REQUEST)
-
-        generated_password = None
-        if not initial_password:
-            alphabet = string.ascii_letters + string.digits
-            generated_password = "".join(secrets.choice(alphabet) for _ in range(12))
-            initial_password = generated_password
-
-        store = None
-        membership = None
-        profile = None
-
-        try:
-            store = Store(
-                name=name,
-                slug=slug,
-                status=initial_status,
-                subscription_plan_id=str(plan.id),
-                plan_starts_at=datetime.utcnow(),
-                plan_expires_at=plan_expires_at,
-                plan_overrides={"features": {}, "limits": {}},
-            )
-            store.save()
-
-            with transaction.atomic():
-                user = User.objects.filter(email__iexact=owner_email).first()
-                user_created = False
-                if not user:
-                    user = User.objects.filter(username=owner_email).first()
-                if not user:
-                    first_name = owner_name.split(" ")[0] if owner_name else ""
-                    last_name = " ".join(owner_name.split(" ")[1:]) if owner_name else ""
-                    user = User.objects.create_user(
-                        username=owner_email,
-                        email=owner_email,
-                        password=initial_password,
-                        first_name=first_name,
-                        last_name=last_name,
-                    )
-                    user_created = True
-
-            membership = StoreMembership(
-                user_id=str(user.id),
-                store_id=str(store.id),
-                role="OWNER",
-                is_active=True,
-            )
-            membership.save()
-
-            profile = StoreProfile(
-                store_id=str(store.id),
-                legal_name=legal_name or name,
-                trade_name=name,
-                phone=owner_phone,
-                email=owner_email,
-                city=city,
-            )
-            profile.save()
-        except Exception as exc:
-            # Rollback any created MongoDB records if provisioning failed midway
-            if profile and getattr(profile, "id", None):
-                profile.delete()
-            if membership and getattr(membership, "id", None):
-                membership.delete()
-            if store and getattr(store, "id", None):
-                store.delete()
-            return Response(
-                {"detail": f"Failed to provision shop: {str(exc)}"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        summary = _serialize_store_summary(store, {str(plan.id): plan})
-        record_platform_audit(
-            action="SHOP_PROVISIONED",
-            entity_type="Store",
-            entity_id=str(store.id),
-            store_id=str(store.id),
-            after={
-                "name": store.name,
-                "slug": store.slug,
-                "status": store.status,
-                "plan_name": plan.name,
-                "owner_email": owner_email,
-            },
-            request=request,
-        )
-
-        return Response(
-            {
-                "shop": summary,
-                "credentials": {
-                    "username": user.username,
-                    "email": owner_email,
-                    "user_created": user_created,
-                    "initial_password": initial_password if user_created else None,
-                },
-            },
-            status=status.HTTP_201_CREATED,
-        )
+AdminShopListCreateAPIView = AdminShopListAPIView
 
 
 class AdminShopDetailAPIView(APIView):
@@ -1246,3 +1100,115 @@ class AdminPlatformSettingsAPIView(APIView):
             request=request,
         )
         return Response(after_state, status=status.HTTP_200_OK)
+
+
+class AdminSupportRequestListAPIView(APIView):
+    """Cross-tenant support, data-export, and account-deletion ticket queue (ADM-M7)."""
+
+    permission_classes = [IsPlatformSuperAdmin]
+
+    def get(self, request):
+        status_filter = (request.query_params.get("status") or "").strip().upper()
+        req_type = (request.query_params.get("request_type") or "").strip().upper()
+
+        col = SupportRequest._get_collection()
+        query = {}
+        if status_filter and status_filter != "ALL":
+            query["status"] = status_filter
+        if req_type and req_type != "ALL":
+            query["request_type"] = req_type
+
+        docs = list(col.find(query).sort("created_at", -1).limit(100))
+        store_ids = list({str(d.get("store_id")) for d in docs if d.get("store_id")})
+        store_map = {}
+        for sid in store_ids:
+            oid = _parse_object_id(sid)
+            if oid:
+                s = Store.objects(id=oid).only("name", "slug").first()
+                if s:
+                    store_map[sid] = {"name": s.name, "slug": s.slug}
+
+        results = []
+        for d in docs:
+            sid = str(d.get("store_id") or "")
+            s_info = store_map.get(sid, {})
+            results.append(
+                {
+                    "id": str(d["_id"]),
+                    "store_id": sid,
+                    "store_name": s_info.get("name", "Unknown Store"),
+                    "store_slug": s_info.get("slug", ""),
+                    "requester_email": d.get("requester_email", ""),
+                    "request_type": d.get("request_type", "SUPPORT"),
+                    "subject": d.get("subject", ""),
+                    "message": d.get("message", ""),
+                    "status": d.get("status", "OPEN"),
+                    "resolution_note": d.get("resolution_note", ""),
+                    "created_at": d["created_at"].isoformat() if d.get("created_at") else None,
+                    "updated_at": d["updated_at"].isoformat() if d.get("updated_at") else None,
+                }
+            )
+        return Response({"results": results}, status=status.HTTP_200_OK)
+
+
+class AdminSupportRequestResolveAPIView(APIView):
+    """Update status and resolution note for a tenant support ticket (ADM-M7)."""
+
+    permission_classes = [IsPlatformSuperAdmin]
+
+    def put(self, request, ticket_id):
+        oid = _parse_object_id(ticket_id)
+        if not oid:
+            return Response({"detail": "Invalid ticket ID."}, status=status.HTTP_400_BAD_REQUEST)
+
+        col = SupportRequest._get_collection()
+        existing = col.find_one({"_id": oid})
+        if not existing:
+            return Response({"detail": "Support ticket not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        data = request.data if isinstance(request.data, dict) else {}
+        new_status = (data.get("status") or existing.get("status", "OPEN")).strip().upper()
+        if new_status not in SupportRequest.STATUS_CHOICES:
+            return Response(
+                {"status": [f"Must be one of {SupportRequest.STATUS_CHOICES}."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        resolution_note = (data.get("resolution_note") or existing.get("resolution_note") or "").strip()
+        col.update_one(
+            {"_id": oid},
+            {
+                "$set": {
+                    "status": new_status,
+                    "resolution_note": resolution_note,
+                    "resolved_by": getattr(request.user, "email", "") or request.user.username,
+                    "updated_at": datetime.utcnow(),
+                }
+            },
+        )
+        store_id = str(existing.get("store_id") or "")
+        record_platform_audit(
+            action="SUPPORT_TICKET_UPDATED",
+            entity_type="SupportRequest",
+            entity_id=str(oid),
+            store_id=store_id or None,
+            before={"status": existing.get("status")},
+            after={"status": new_status, "resolution_note": resolution_note},
+            request=request,
+        )
+        if store_id:
+            notify_store_owner(
+                store_id=store_id,
+                category="SUPPORT",
+                severity="INFO" if new_status != "RESOLVED" else "SUCCESS",
+                title=f"Support ticket updated: {existing.get('subject', '')}",
+                message=f"Status: {new_status}. {resolution_note}".strip(),
+            )
+        return Response(
+            {
+                "id": str(oid),
+                "status": new_status,
+                "resolution_note": resolution_note,
+            },
+            status=status.HTTP_200_OK,
+        )
