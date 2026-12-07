@@ -30,6 +30,10 @@ This file is the central backlog for sudden ideas, small requirements, UI/UX imp
 
 ## New Ideas & Future Enhancements
 
+- [ ] **Add a Health feature to the Shop Owner Panel.**
+  - [ ] Define the purpose, metrics, and information the Health section should display.
+  - [ ] Plan the UI, access permissions, and any required backend/API support.
+  - **Status:** Idea captured — requirements and scope pending review.
 - Add new ideas here as they are shared.
 
 ## Review & Implementation
