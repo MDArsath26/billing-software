@@ -13,6 +13,8 @@ from .views import (
     MeAPIView,
     OnboardingConfigAPIView,
     PublicRegisterAPIView,
+    PublicRecoveryCompleteAPIView,
+    PublicRecoveryRequestAPIView,
     ResendVerificationOTPAPIView,
     ResetPasswordAPIView,
     SecondaryVerifyConfirmAPIView,
@@ -39,6 +41,8 @@ urlpatterns = [
     path("google/unlink/", GoogleUnlinkAPIView.as_view(), name="google_unlink"),
     path("forgot-password/", ForgotPasswordAPIView.as_view(), name="forgot_password"),
     path("reset-password/", ResetPasswordAPIView.as_view(), name="reset_password"),
+    path("recovery-requests/", PublicRecoveryRequestAPIView.as_view(), name="public_recovery_request"),
+    path("recovery-requests/complete/", PublicRecoveryCompleteAPIView.as_view(), name="public_recovery_complete"),
     path("settings/", SettingsAPIView.as_view(), name="settings"),
     path("change-password/", ChangePasswordAPIView.as_view(), name="change_password"),
 ]

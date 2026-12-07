@@ -1,8 +1,12 @@
+import logging
 import secrets
 from typing import Optional
 
 from django.contrib.auth import authenticate, get_user_model
 from django.db import IntegrityError, transaction
+from mongoengine.connection import ConnectionFailure
+from mongoengine.errors import OperationError
+from pymongo.errors import PyMongoError
 from rest_framework import exceptions
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -11,6 +15,11 @@ from accounts.validators import looks_like_phone, normalize_email, normalize_pho
 from tenants.models import Store
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
+
+
+class StoreMembershipUnavailableError(Exception):
+    """Raised when store memberships cannot be resolved because MongoDB is unavailable."""
 
 
 def generate_unique_username() -> str:
@@ -68,6 +77,8 @@ def serialize_identity_status(user, identity: UserIdentity) -> dict:
         "phone": identity.phone,
         "phone_verified": bool(identity.phone_verified),
         "google_linked": bool(identity.google_sub),
+        "allow_unverified_email_login": bool(getattr(identity, "allow_unverified_email_login", False)),
+        "registration_policy": getattr(identity, "registration_policy", "LEGACY"),
         "has_usable_password": bool(user.has_usable_password()),
     }
 
@@ -142,23 +153,33 @@ def get_or_create_user_identity(user) -> UserIdentity:
 
 def resolve_store_memberships(user, requested_store_id: Optional[str] = None) -> dict:
     """Resolve active StoreMembership/Store metadata without inventing tenants for zero-store users."""
-    memberships = list(StoreMembership.objects(user_id=str(user.id), is_active=True))
-    stores_meta = []
-    active_store_id = None
-    active_role = None
+    try:
+        memberships = list(StoreMembership.objects(user_id=str(user.id), is_active=True))
+        stores_meta = []
+        active_store_id = None
+        active_role = None
 
-    for m in memberships:
-        store = Store.objects(id=m.store_id, is_deleted=False).first()
-        if not store:
-            continue
-        entry = {
-            "store_id": str(store.id),
-            "store_name": store.name,
-            "slug": store.slug,
-            "role": m.role,
-            "status": store.status,
-        }
-        stores_meta.append(entry)
+        for m in memberships:
+            store = Store.objects(id=m.store_id, is_deleted=False).first()
+            if not store:
+                continue
+            entry = {
+                "store_id": str(store.id),
+                "store_name": store.name,
+                "slug": store.slug,
+                "role": m.role,
+                "status": store.status,
+            }
+            stores_meta.append(entry)
+    except (PyMongoError, OperationError, ConnectionFailure) as exc:
+        logger.error(
+            "MongoDB unavailable while resolving store memberships (user_id=%s, error=%s).",
+            getattr(user, "id", None),
+            type(exc).__name__,
+        )
+        raise StoreMembershipUnavailableError(
+            "Store workspace service is temporarily unavailable."
+        ) from exc
 
     if stores_meta:
         if requested_store_id:
@@ -226,7 +247,9 @@ def resolve_login_user(
             )
             if authed is None:
                 raise exceptions.AuthenticationFailed("No active account found with the given credentials")
-            if not identity.email_verified:
+            if not identity.email_verified and not getattr(
+                identity, "allow_unverified_email_login", False
+            ):
                 raise exceptions.AuthenticationFailed(
                     "Email address is not verified yet. Please verify your email before signing in."
                 )

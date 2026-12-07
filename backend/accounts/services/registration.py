@@ -10,6 +10,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from accounts.models import AuthChallengeToken, StoreMembership, UserIdentity
+from accounts.services.bot_protection import BotProtectionError, verify_captcha_token
 from accounts.services.challenges import (
     CacheUnavailableError,
     ChallengeValidationError,
@@ -26,7 +27,10 @@ from accounts.services.challenges import (
     release_otp_dispatch_lock,
     set_resend_cooldown,
 )
-from accounts.services.identity import create_user_with_unique_username
+from accounts.services.identity import (
+    build_auth_session_payload,
+    create_user_with_unique_username,
+)
 from accounts.services.notifications import (
     dispatch_verification_challenge,
     is_channel_delivery_configured,
@@ -34,6 +38,11 @@ from accounts.services.notifications import (
 )
 from accounts.validators import normalize_email, normalize_phone
 from config.audit_logger import record_platform_audit
+from config.idempotency import (
+    compute_request_hash,
+    lookup_idempotent_response,
+    save_idempotent_response,
+)
 from tenants.models import PlatformConfig
 
 User = get_user_model()
@@ -194,78 +203,106 @@ def _dispatch_committed_challenge(
 
 def register_public_user(
     *,
-    channel: str,
+    channel: str = "EMAIL",
     email: Optional[str] = None,
     phone: Optional[str] = None,
     password: str = "",
+    confirm_password: Optional[str] = None,
     full_name: str = "",
+    captcha_token: Optional[str] = None,
+    idempotency_key: Optional[str] = None,
     request=None,
 ) -> dict:
-    """Commit-first public signup with OTP verification and post-commit dispatch lock."""
+    """Open V1.0 self-service email + password registration without mandatory OTP."""
     ip_addr = get_request_ip(request)
     try:
         enforce_rate_limit("register_ip", ip_addr, REGISTER_IP_LIMIT)
+        verify_captcha_token(captcha_token, remote_ip=ip_addr)
     except RateLimitExceededError as exc:
         raise RegistrationError({"detail": str(exc), "code": "RATE_LIMIT_EXCEEDED"}, status_code=429)
     except RateLimitBackendUnavailableError as exc:
         raise RegistrationError({"detail": str(exc), "code": "CACHE_UNAVAILABLE"}, status_code=503)
+    except BotProtectionError as exc:
+        raise RegistrationError(exc.payload, status_code=exc.status_code)
 
-    resolved_channel, norm_target = _normalize_channel_and_target(channel, email, phone, None)
-
-    try:
-        enforce_rate_limit(
-            "register_target", f"{resolved_channel}:{norm_target}", REGISTER_TARGET_LIMIT
-        )
-    except RateLimitExceededError as exc:
-        raise RegistrationError({"detail": str(exc), "code": "RATE_LIMIT_EXCEEDED"}, status_code=429)
-    except RateLimitBackendUnavailableError as exc:
-        raise RegistrationError({"detail": str(exc), "code": "CACHE_UNAVAILABLE"}, status_code=503)
-
-    if not is_channel_delivery_configured(resolved_channel):
-        code = "SMS_DELIVERY_UNAVAILABLE" if resolved_channel == "PHONE" else "DELIVERY_UNAVAILABLE"
+    requested_channel = (channel or "EMAIL").strip().upper()
+    if requested_channel != "EMAIL":
         raise RegistrationError(
             {
-                "detail": f"{resolved_channel.title()} verification delivery is not configured on this environment.",
-                "code": code,
+                "channel": ["V1.0 open registration supports email and password registration only."],
+                "code": "VALIDATION_ERROR",
             },
-            status_code=503,
-        )
-
-    try:
-        if is_resend_cooldown_active(resolved_channel, norm_target):
-            cooldown = get_resend_cooldown_seconds()
-            raise RegistrationError(
-                {
-                    "detail": f"Please wait {cooldown} seconds before requesting another verification code.",
-                    "code": "RESEND_COOLDOWN_ACTIVE",
-                },
-                status_code=429,
-                headers={"Retry-After": str(cooldown)},
-            )
-        if is_dispatch_lock_active(resolved_channel, norm_target):
-            lock_ttl = int(getattr(settings, "OTP_DISPATCH_LOCK_TTL_SECONDS", 30) or 30)
-            raise RegistrationError(
-                {
-                    "detail": "A verification code dispatch is already in progress. Please wait a moment.",
-                    "code": "OTP_DISPATCH_IN_PROGRESS",
-                },
-                status_code=429,
-                headers={"Retry-After": str(lock_ttl)},
-            )
-    except CacheUnavailableError as exc:
-        raise RegistrationError({"detail": str(exc), "code": "CACHE_UNAVAILABLE"}, status_code=503)
-
-    cleaned_password = password if isinstance(password, str) else ""
-    if not cleaned_password:
-        raise RegistrationError(
-            {"password": ["Password is required."], "code": "VALIDATION_ERROR"},
             status_code=400,
         )
 
-    first_name, last_name = _split_full_name(full_name)
-    ttl_minutes = _otp_ttl_minutes(resolved_channel)
+    norm_email = normalize_email(email)
+    errors = {}
+    cleaned_name = " ".join((full_name or "").strip().split())
+    if not cleaned_name:
+        errors["full_name"] = ["Full name is required."]
 
-    # Validate password strength upfront (also re-validated against user object before saving)
+    try:
+        if not norm_email:
+            raise ValueError("Empty email")
+        validate_email(norm_email)
+    except Exception:
+        errors["email"] = ["Enter a valid email address."]
+
+    norm_phone = None
+    try:
+        norm_phone = normalize_phone(phone)
+        if not norm_phone:
+            raise ValueError("Phone number is required.")
+    except ValueError as exc:
+        errors["phone"] = [str(exc)]
+
+    cleaned_password = password if isinstance(password, str) else ""
+    if not cleaned_password:
+        errors["password"] = ["Password is required."]
+    elif confirm_password is None or (isinstance(confirm_password, str) and confirm_password == ""):
+        errors["confirm_password"] = ["Please confirm your password."]
+    elif confirm_password != cleaned_password:
+        errors["confirm_password"] = ["Passwords do not match."]
+
+    if errors:
+        raise RegistrationError({**errors, "code": "VALIDATION_ERROR"}, status_code=400)
+
+    try:
+        enforce_rate_limit("register_target", f"EMAIL:{norm_email}", REGISTER_TARGET_LIMIT)
+    except RateLimitExceededError as exc:
+        raise RegistrationError({"detail": str(exc), "code": "RATE_LIMIT_EXCEEDED"}, status_code=429)
+    except RateLimitBackendUnavailableError as exc:
+        raise RegistrationError({"detail": str(exc), "code": "CACHE_UNAVAILABLE"}, status_code=503)
+
+    if idempotency_key:
+        idem_hash = compute_request_hash(
+            {"full_name": cleaned_name, "email": norm_email, "phone": norm_phone}
+        )
+        cached_body, cached_status, conflict = lookup_idempotent_response(
+            scope="public_register",
+            owner_key=f"email:{norm_email}",
+            idempotency_key=idempotency_key,
+            request_hash=idem_hash,
+        )
+        if conflict:
+            raise RegistrationError(cached_body, status_code=cached_status)
+        if cached_body and cached_body.get("user_id"):
+            existing_user = User.objects.filter(id=cached_body["user_id"], is_active=True).first()
+            if existing_user:
+                existing_identity = UserIdentity.objects.filter(user=existing_user).first()
+                return build_auth_session_payload(existing_user, identity=existing_identity)
+
+    if not is_public_registration_enabled():
+        raise RegistrationError(
+            {
+                "detail": "Public registration is currently disabled.",
+                "code": "REGISTRATION_DISABLED",
+            },
+            status_code=403,
+        )
+
+    first_name, last_name = _split_full_name(cleaned_name)
+
     try:
         validate_password(cleaned_password)
     except DjangoValidationError as exc:
@@ -274,113 +311,51 @@ def register_public_user(
             status_code=400,
         )
 
-    challenge = None
-    raw_otp = ""
     user = None
-
+    identity = None
     try:
         with transaction.atomic():
-            if resolved_channel == "EMAIL":
-                identity = (
-                    UserIdentity.objects.select_for_update()
-                    .select_related("user")
-                    .filter(email=norm_target)
-                    .first()
-                )
-                legacy_users = list(User.objects.select_for_update().filter(email__iexact=norm_target)[:5])
-            else:
-                identity = (
-                    UserIdentity.objects.select_for_update()
-                    .select_related("user")
-                    .filter(phone=norm_target)
-                    .first()
-                )
-                legacy_users = []
+            email_identity = (
+                UserIdentity.objects.select_for_update()
+                .filter(email=norm_email)
+                .first()
+            )
+            legacy_users = list(User.objects.select_for_update().filter(email__iexact=norm_email)[:5])
+            phone_identity = (
+                UserIdentity.objects.select_for_update()
+                .filter(phone=norm_phone)
+                .first()
+            )
 
-            matched_user = identity.user if identity else (legacy_users[0] if legacy_users else None)
-
-            if matched_user is not None:
-                if matched_user.is_staff or matched_user.is_superuser:
-                    raise RegistrationError(
-                        {"detail": GENERIC_CONFLICT_MSG, "code": "ACCOUNT_ALREADY_EXISTS"},
-                        status_code=409,
-                    )
-                if len(legacy_users) > 1:
-                    raise RegistrationError(
-                        {"detail": GENERIC_CONFLICT_MSG, "code": "ACCOUNT_ALREADY_EXISTS"},
-                        status_code=409,
-                    )
-                if identity is None:
-                    identity = UserIdentity.objects.create(
-                        user=matched_user,
-                        email=norm_target if resolved_channel == "EMAIL" else None,
-                        email_verified=False,
-                    )
-                has_verified_or_linked = (
-                    identity.email_verified
-                    or identity.phone_verified
-                    or identity.google_sub is not None
-                )
-                if has_verified_or_linked or _user_has_any_store(matched_user.id):
-                    raise RegistrationError(
-                        {"detail": GENERIC_CONFLICT_MSG, "code": "ACCOUNT_ALREADY_EXISTS"},
-                        status_code=409,
-                    )
-
-                # Abandoned unverified shell reclaim
-                try:
-                    validate_password(cleaned_password, user=matched_user)
-                except DjangoValidationError as exc:
-                    raise RegistrationError(
-                        {"password": list(exc.messages), "code": "VALIDATION_ERROR"},
-                        status_code=400,
-                    )
-                matched_user.set_password(cleaned_password)
-                if first_name or last_name:
-                    matched_user.first_name = first_name
-                    matched_user.last_name = last_name
-                    matched_user.save(update_fields=["password", "first_name", "last_name"])
-                else:
-                    matched_user.save(update_fields=["password"])
-                user = matched_user
-            else:
-                if not is_public_registration_enabled():
-                    raise RegistrationError(
-                        {
-                            "detail": "Public registration is currently disabled.",
-                            "code": "REGISTRATION_DISABLED",
-                        },
-                        status_code=403,
-                    )
-
-                user = create_user_with_unique_username(
-                    email=norm_target if resolved_channel == "EMAIL" else "",
-                    password=cleaned_password,
-                    first_name=first_name,
-                    last_name=last_name,
-                    usable_password=True,
-                )
-                try:
-                    validate_password(cleaned_password, user=user)
-                except DjangoValidationError as exc:
-                    raise RegistrationError(
-                        {"password": list(exc.messages), "code": "VALIDATION_ERROR"},
-                        status_code=400,
-                    )
-                identity = UserIdentity.objects.create(
-                    user=user,
-                    email=norm_target if resolved_channel == "EMAIL" else None,
-                    email_verified=False,
-                    phone=norm_target if resolved_channel == "PHONE" else None,
-                    phone_verified=False,
+            if email_identity is not None or legacy_users or phone_identity is not None:
+                raise RegistrationError(
+                    {"detail": GENERIC_CONFLICT_MSG, "code": "ACCOUNT_ALREADY_EXISTS"},
+                    status_code=409,
                 )
 
-            challenge, raw_otp = create_auth_challenge(
+            user = create_user_with_unique_username(
+                email=norm_email,
+                password=cleaned_password,
+                first_name=first_name,
+                last_name=last_name,
+                usable_password=True,
+            )
+            try:
+                validate_password(cleaned_password, user=user)
+            except DjangoValidationError as exc:
+                raise RegistrationError(
+                    {"password": list(exc.messages), "code": "VALIDATION_ERROR"},
+                    status_code=400,
+                )
+
+            identity = UserIdentity.objects.create(
                 user=user,
-                channel=resolved_channel,
-                purpose="VERIFY_CONTACT",
-                target=norm_target,
-                ttl_minutes=ttl_minutes,
+                email=norm_email,
+                email_verified=False,
+                phone=norm_phone,
+                phone_verified=False,
+                allow_unverified_email_login=True,
+                registration_policy="OPEN_V1",
             )
     except IntegrityError as exc:
         logger.warning("Concurrent registration uniqueness conflict: %s", type(exc).__name__)
@@ -389,33 +364,39 @@ def register_public_user(
             status_code=409,
         ) from exc
 
-    # Post-commit dispatch under ownership-safe temporary lock
-    _dispatch_committed_challenge(
-        channel=resolved_channel,
-        target=norm_target,
-        challenge=challenge,
-        raw_otp=raw_otp,
-        ttl_minutes=ttl_minutes,
-        suppress_errors=False,
-    )
+    if idempotency_key:
+        save_idempotent_response(
+            scope="public_register",
+            owner_key=f"email:{norm_email}",
+            idempotency_key=idempotency_key,
+            status_code=201,
+            response_body={"user_id": user.id},
+            request_hash=idem_hash,
+        )
 
     record_platform_audit(
-        action="USER_REGISTRATION_INITIATED",
+        action="USER_REGISTERED",
         entity_type="User",
         entity_id=str(user.id),
-        after={"channel": resolved_channel, "target_masked": mask_contact_target(resolved_channel, norm_target)},
+        after={
+            "channel": "EMAIL",
+            "registration_policy": "OPEN_V1",
+            "email_verified": False,
+            "phone_verified": False,
+            "email_masked": mask_contact_target("EMAIL", norm_email),
+            "phone_masked": mask_contact_target("PHONE", norm_phone),
+        },
         actor=user,
         request=request,
     )
 
-    return {
-        "verification_required": True,
-        "channel": resolved_channel,
-        "target_masked": mask_contact_target(resolved_channel, norm_target),
-        "expires_in_seconds": ttl_minutes * 60,
-        "resend_cooldown_seconds": get_resend_cooldown_seconds(),
-        "detail": "Verification code sent. Enter the 6-digit code to activate your account.",
-    }
+    session = build_auth_session_payload(user, identity=identity)
+    session["verification_required"] = False
+    session["email_verified"] = False
+    session["detail"] = (
+        "Account created cleanly with unverified email status. Complete shop setup to activate your 14-day trial."
+    )
+    return session
 
 
 def resend_initial_verification_otp(

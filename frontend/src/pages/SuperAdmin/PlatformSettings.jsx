@@ -139,19 +139,14 @@ const PlatformSettings = () => {
             </label>
             {form.onboarding_channels && (
               <div style={{ marginTop: "0.65rem", fontSize: "0.82rem", color: "#94a3b8", display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                <span className={`sa-badge ${form.onboarding_channels.email_otp ? "sa-badge-active" : "sa-badge-suspended"}`}>
-                  Email OTP: {form.onboarding_channels.email_otp ? "Configured" : "SMTP Missing"}
+                <span className="sa-badge sa-badge-active">
+                  Registration Mode: Open (Email + Password, No Signup OTP)
                 </span>
-                <span className={`sa-badge ${form.onboarding_channels.google_oauth ? "sa-badge-active" : "sa-badge-suspended"}`}>
-                  Google OAuth: {form.onboarding_channels.google_oauth ? "Configured" : "Not Set"}
+                <span className={`sa-badge ${form.onboarding_channels.email_otp ? "sa-badge-active" : "sa-badge-neutral"}`}>
+                  Email Recovery Provider: {form.onboarding_channels.email_otp ? "Configured" : "Not Set"}
                 </span>
-              </div>
-            )}
-            {form.allow_new_registrations && form.onboarding_channels && !form.onboarding_channels.email_otp && (
-              <div className="sa-alert sa-alert-error" style={{ marginTop: "0.65rem", marginBottom: 0 }}>
-                <AlertTriangle size={16} style={{ flexShrink: 0 }} />
-                <span>
-                  Public registration is enabled, but <code>EMAIL_HOST_USER</code> / <code>EMAIL_HOST_PASSWORD</code> are not configured on the backend. Email OTP signups will fail with HTTP 503 until SMTP environment variables are set.
+                <span className={`sa-badge ${form.onboarding_channels.captcha_configured ? "sa-badge-active" : "sa-badge-trial"}`}>
+                  CAPTCHA: {form.onboarding_channels.captcha_enabled ? (form.onboarding_channels.captcha_configured ? "Enabled & Ready" : "Enabled (Keys Missing)") : "Disabled"}
                 </span>
               </div>
             )}

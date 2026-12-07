@@ -50,6 +50,8 @@ class UserIdentity(models.Model):
     phone = models.CharField(max_length=20, unique=True, null=True, blank=True)
     phone_verified = models.BooleanField(default=False)
     google_sub = models.CharField(max_length=255, unique=True, null=True, blank=True)
+    allow_unverified_email_login = models.BooleanField(default=False)
+    registration_policy = models.CharField(max_length=32, default="LEGACY")
     initial_trial_consumed = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -115,6 +117,64 @@ class AuthChallengeToken(models.Model):
         return f"AuthChallengeToken(channel={self.channel}, purpose={self.purpose}, target={self.target})"
 
 
+RECOVERY_REQUEST_STATUS_CHOICES = (
+    ("PENDING", "Pending Review"),
+    ("UNDER_REVIEW", "Under Review"),
+    ("APPROVED", "Approved"),
+    ("REJECTED", "Rejected"),
+    ("COMPLETED", "Completed"),
+    ("EXPIRED", "Expired"),
+)
+
+
+class AccountRecoveryRequest(models.Model):
+    """Platform-level, non-tenant-scoped support-assisted recovery workflow for unverified accounts."""
+
+    reference_code = models.CharField(max_length=24, unique=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="recovery_requests",
+    )
+    submitted_identifier = models.CharField(max_length=254, db_index=True)
+    claimed_full_name = models.CharField(max_length=150, default="")
+    claimed_shop_name = models.CharField(max_length=150, default="")
+    contact_email = models.EmailField(max_length=254, default="", blank=True)
+    contact_phone = models.CharField(max_length=20, default="", blank=True)
+    reason = models.CharField(max_length=500, default="")
+    status = models.CharField(
+        max_length=20,
+        choices=RECOVERY_REQUEST_STATUS_CHOICES,
+        default="PENDING",
+        db_index=True,
+    )
+    evidence_checklist = models.JSONField(default=dict, blank=True)
+    verification_notes = models.TextField(default="", blank=True)
+    rejection_reason = models.CharField(max_length=500, default="", blank=True)
+    reviewed_by = models.CharField(max_length=254, default="", blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.CharField(max_length=254, default="", blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    recovery_token_hash = models.CharField(max_length=128, default="", blank=True, db_index=True)
+    token_expires_at = models.DateTimeField(null=True, blank=True)
+    token_consumed_at = models.DateTimeField(null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    max_attempts = models.PositiveSmallIntegerField(default=5)
+    request_ip = models.CharField(max_length=64, default="", blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "accounts_account_recovery_request"
+        indexes = [
+            models.Index(fields=["status", "-created_at"], name="acct_rec_status_idx"),
+            models.Index(fields=["user", "status"], name="acct_rec_user_status_idx"),
+        ]
+
+    def __str__(self):
+        return f"AccountRecoveryRequest(ref={self.reference_code}, status={self.status})"
+
+
 class UserProfile(Document):
     user_id = StringField(required=True, unique=True)
     store_name = StringField(default="My Billing Store")
@@ -151,6 +211,7 @@ class StoreProfile(Document):
     store_id = StringField(required=True, unique=True)
     legal_name = StringField(default="")
     trade_name = StringField(default="")
+    business_type = StringField(default="")
     gst_enabled = BooleanField(default=False)
     gstin = StringField(default="", null=True)
     tax_inclusive = BooleanField(default=False)

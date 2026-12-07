@@ -26,12 +26,12 @@ class Command(BaseCommand):
 
         if not report["configured"]:
             raise CommandError(
-                "Email delivery is not configured (set EMAIL_HOST_USER and EMAIL_HOST_PASSWORD, or a custom EMAIL_BACKEND)."
+                "Email delivery is not configured (set EMAIL_PROVIDER=resend with RESEND_API_KEY and DEFAULT_FROM_EMAIL, or SMTP credentials)."
             )
 
-        if options.get("connect") and not report.get("reachable"):
+        if options.get("connect") and report.get("reachable") is False:
             raise CommandError(
-                f"SMTP connection test failed ({report.get('error_type')}, smtp_code={report.get('smtp_code')})."
+                f"Email connectivity check failed ({report.get('error_type')}, code={report.get('smtp_code')})."
             )
 
         target = (options.get("send_test") or "").strip()

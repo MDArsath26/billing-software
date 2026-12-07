@@ -122,6 +122,7 @@ def provision_self_service_shop(
     owner_name = (data.get("owner_name") or "").strip()
     raw_slug = (data.get("slug") or "").strip().lower()
     city = (data.get("city") or "").strip()
+    business_type = (data.get("business_type") or "").strip()[:64]
     address_line1 = (data.get("address_line1") or data.get("address") or "").strip()
     state = (data.get("state") or "").strip()
     state_code = (data.get("state_code") or "").strip()
@@ -156,7 +157,12 @@ def provision_self_service_shop(
         if identity is None:
             identity = get_or_create_user_identity(user)
 
-        if not (identity.email_verified or identity.phone_verified or identity.google_sub):
+        if not (
+            identity.email_verified
+            or identity.phone_verified
+            or identity.google_sub
+            or getattr(identity, "allow_unverified_email_login", False)
+        ):
             raise OnboardingError(
                 {
                     "detail": "Verify your email, phone, or Google account before setting up a shop.",
@@ -165,7 +171,8 @@ def provision_self_service_shop(
                 status_code=403,
             )
 
-        existing_memberships = list(StoreMembership.objects(user_id=str(user.id), is_active=True))
+        all_memberships = list(StoreMembership.objects(user_id=str(user.id)))
+        existing_memberships = [m for m in all_memberships if getattr(m, "is_active", True)]
         if existing_memberships:
             existing_store = Store.objects(id=existing_memberships[0].store_id, is_deleted=False).first()
             if existing_store:
@@ -191,6 +198,14 @@ def provision_self_service_shop(
                         request_hash=req_hash,
                     )
                 return payload, 200
+        if all_memberships or identity.initial_trial_consumed:
+            raise OnboardingError(
+                {
+                    "detail": "This account is limited to one shop during initial registration.",
+                    "code": "ONE_SHOP_LIMIT_REACHED",
+                },
+                status_code=403,
+            )
 
         if owner_name and not (user.first_name or user.last_name):
             parts = owner_name.split(" ", 1)
@@ -236,6 +251,7 @@ def provision_self_service_shop(
                 store_id=str(store.id),
                 legal_name=name,
                 trade_name=name,
+                business_type=business_type,
                 gst_enabled=gst_enabled,
                 gstin=gstin if gst_enabled else "",
                 tax_inclusive=tax_inclusive,

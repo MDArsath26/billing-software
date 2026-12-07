@@ -172,8 +172,15 @@ const ShopManagement = () => {
                       </td>
                       <td>
                         <div>{shop.owner_email || "-"}</div>
-                        <div style={{ fontSize: "0.76rem", color: "#94a3b8" }}>
-                          {shop.owner_phone || "-"}
+                        <div style={{ fontSize: "0.76rem", color: "#94a3b8", display: "flex", gap: "0.4rem", alignItems: "center", flexWrap: "wrap" }}>
+                          <span>{shop.owner_phone || "-"}</span>
+                          <span
+                            className={`sa-badge ${
+                              shop.owner_email_verified ? "sa-badge-active" : "sa-badge-suspended"
+                            }`}
+                          >
+                            {shop.owner_email_verified ? "Verified" : "Unverified"}
+                          </span>
                         </div>
                       </td>
                       <td>

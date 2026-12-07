@@ -64,10 +64,10 @@ export const AuthProvider = ({ children }) => {
     [syncUserState]
   );
 
-  const login = async (username, password) => {
+  const login = async (username, password, extra = undefined) => {
     const response = await api.post(
       "/api/auth/login/",
-      { username, password },
+      { username, password, ...(extra || {}) },
       { skipAuthRedirect: true }
     );
     return completeTokenAuth(response.data, username);

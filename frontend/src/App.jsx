@@ -26,6 +26,7 @@ import PlanManager from "./pages/SuperAdmin/PlanManager";
 import AuditLogs from "./pages/SuperAdmin/AuditLogs";
 import PlatformSettings from "./pages/SuperAdmin/PlatformSettings";
 import SupportTickets from "./pages/SuperAdmin/SupportTickets";
+import RecoveryQueue from "./pages/SuperAdmin/RecoveryQueue";
 import AdminLayout from "./components/SuperAdminLayout/AdminLayout";
 import AdminProtectedRoute from "./components/SuperAdminLayout/AdminProtectedRoute";
 import "./App.css";
@@ -87,6 +88,7 @@ function App() {
             <Route path="shops/:id" element={<ShopDetail />} />
             <Route path="plans" element={<PlanManager />} />
             <Route path="support" element={<SupportTickets />} />
+            <Route path="recovery" element={<RecoveryQueue />} />
             <Route path="audit" element={<AuditLogs />} />
             <Route path="settings" element={<PlatformSettings />} />
           </Route>

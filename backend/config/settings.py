@@ -270,7 +270,7 @@ RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID")
 RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET")
 
 # ------------------------
-# Email (env-based SMTP / fallback without exposing credentials)
+# Email (env-based provider selection: resend | smtp | console | locmem)
 # ------------------------
 def _env_bool(name: str, default: bool = False) -> bool:
     raw = os.getenv(name)
@@ -279,9 +279,35 @@ def _env_bool(name: str, default: bool = False) -> bool:
     return raw.strip().lower() in ("1", "true", "yes", "on")
 
 
-EMAIL_BACKEND = (
-    os.getenv("EMAIL_BACKEND") or "django.core.mail.backends.smtp.EmailBackend"
-).strip()
+_EMAIL_PROVIDER_BACKENDS = {
+    "resend": "accounts.services.email_backends.ResendEmailBackend",
+    "smtp": "django.core.mail.backends.smtp.EmailBackend",
+    "console": "django.core.mail.backends.console.EmailBackend",
+    "locmem": "django.core.mail.backends.locmem.EmailBackend",
+}
+
+def resolve_email_backend(email_provider: str = "", explicit_backend: str = "") -> tuple[str, str]:
+    provider = (email_provider or "").strip().lower()
+    backend_override = (explicit_backend or "").strip()
+    if provider in _EMAIL_PROVIDER_BACKENDS:
+        return provider, _EMAIL_PROVIDER_BACKENDS[provider]
+    if backend_override:
+        inferred = next(
+            (name for name, path in _EMAIL_PROVIDER_BACKENDS.items() if path == backend_override),
+            provider or "custom",
+        )
+        return inferred, backend_override
+    return "smtp", _EMAIL_PROVIDER_BACKENDS["smtp"]
+
+
+EMAIL_PROVIDER, EMAIL_BACKEND = resolve_email_backend(
+    os.getenv("EMAIL_PROVIDER") or "",
+    os.getenv("EMAIL_BACKEND") or "",
+)
+
+RESEND_API_KEY = (os.getenv("RESEND_API_KEY") or "").strip()
+RESEND_API_URL = (os.getenv("RESEND_API_URL") or "https://api.resend.com/emails").strip()
+
 EMAIL_HOST = (os.getenv("EMAIL_HOST") or "smtp.gmail.com").strip()
 EMAIL_PORT = int((os.getenv("EMAIL_PORT") or "587").strip())
 EMAIL_USE_SSL = _env_bool("EMAIL_USE_SSL", False)
@@ -320,6 +346,16 @@ OTP_DISPATCH_LOCK_TTL_SECONDS = int(os.getenv("OTP_DISPATCH_LOCK_TTL_SECONDS", "
 GOOGLE_NONCE_TTL_SECONDS = int(os.getenv("GOOGLE_NONCE_TTL_SECONDS", "300"))
 TRIAL_DURATION_DAYS = int(os.getenv("TRIAL_DURATION_DAYS", "14"))
 ENFORCE_SUBSCRIPTION_LIMITS = os.getenv("ENFORCE_SUBSCRIPTION_LIMITS", "False").lower() == "true"
+
+# ------------------------
+# Bot Protection / CAPTCHA (additive V1.0 readiness)
+# ------------------------
+CAPTCHA_ENABLED = _env_bool("CAPTCHA_ENABLED", False)
+CAPTCHA_PROVIDER = (os.getenv("CAPTCHA_PROVIDER") or "turnstile").strip().lower()
+CAPTCHA_SECRET_KEY = (os.getenv("CAPTCHA_SECRET_KEY") or "").strip()
+CAPTCHA_SITE_KEY = (os.getenv("CAPTCHA_SITE_KEY") or "").strip()
+CAPTCHA_VERIFY_URL = (os.getenv("CAPTCHA_VERIFY_URL") or "").strip()
+CAPTCHA_TIMEOUT = max(1, int((os.getenv("CAPTCHA_TIMEOUT") or "5").strip()))
 
 # ------------------------
 # Structured Logging (SM8)

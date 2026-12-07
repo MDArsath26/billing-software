@@ -97,8 +97,17 @@ api.interceptors.response.use(
 export const getOnboardingConfig = () =>
   api.get("/api/auth/onboarding/config/", { skipAuthRedirect: true });
 
-export const registerAccount = (payload) =>
-  api.post("/api/auth/register/", payload, { skipAuthRedirect: true });
+export const registerAccount = (payload, idempotencyKey = null) =>
+  api.post("/api/auth/register/", payload, {
+    skipAuthRedirect: true,
+    headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
+  });
+
+export const submitRecoveryRequest = (payload) =>
+  api.post("/api/auth/recovery-requests/", payload, { skipAuthRedirect: true });
+
+export const completeSupportRecovery = (payload) =>
+  api.post("/api/auth/recovery-requests/complete/", payload, { skipAuthRedirect: true });
 
 export const verifyInitialOtp = (payload) =>
   api.post("/api/auth/verify/", payload, { skipAuthRedirect: true });
