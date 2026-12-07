@@ -2,7 +2,7 @@
 
 **Product:** Retail Billing & Inventory Management SaaS  
 **Status:** Approved baseline for product planning  
-**Last updated:** 11 November 2026
+**Last updated:** 7 December 2026
 
 ## 1. Launch model
 - Launch as an online, cloud-hosted SaaS.
@@ -60,7 +60,16 @@ The following are proposed future monthly price points and remain subject to fin
 - **Manager/Cashier:** access is role- and permission-limited; do not grant platform administration rights.
 - Every business-data query and mutation must be scoped to the authenticated tenant/shop.
 
-- **Public self-service registration:** users create their own account using email + password, phone + password, or Google sign-in, then complete shop setup. The backend creates the Store/Tenant and OWNER membership automatically in the existing tenant data model. All signup-created shops appear in the existing Super Admin Shops list.
+### Public self-service registration — initial launch
+- Registration is **open to everyone**; no invitation code or manual Super Admin approval is required.
+- The initial login method is **email + password only**. Phone/password and Google sign-in are outside this V1.0 decision.
+- Email OTP/verification is not mandatory at signup. Newly registered accounts must be marked `unverified`.
+- Phone number is collected as a contact detail and validated; phone OTP is not used in this initial flow.
+- One account may create one shop during initial registration. Multi-shop ownership is a later-phase capability.
+- The backend creates the Store/Tenant and OWNER membership automatically in the existing tenant data model. All signup-created shops appear in the existing Super Admin Shops list.
+- Super Admin can monitor and suspend/reactivate shops/accounts; routine signup does not require approval.
+- Unverified email must not be treated as proof of ownership or used alone for password recovery.
+- See [Registration & Onboarding V1.0](REGISTRATION.md) for the complete journey, security safeguards, acceptance criteria and future email-verification upgrade.
 
 ## 8. Security, privacy and data handling
 - Enforce tenant isolation on the server, not only in the frontend.
