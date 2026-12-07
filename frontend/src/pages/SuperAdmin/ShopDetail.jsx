@@ -214,7 +214,15 @@ const ShopDetail = () => {
             <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
               <Mail size={15} color="#818cf8" />
               <span>
-                <strong>Email:</strong> {shop.owner?.email || shop.profile?.email || "-"}
+                <strong>Email:</strong> {shop.owner?.email || shop.profile?.email || "-"}{" "}
+                <span
+                  className={`sa-badge ${
+                    shop.owner?.email_verified ? "sa-badge-active" : "sa-badge-suspended"
+                  }`}
+                  style={{ marginLeft: "0.4rem" }}
+                >
+                  {shop.owner?.email_verified ? "Email Verified" : "Unverified Email"}
+                </span>
               </span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
@@ -243,7 +251,7 @@ const ShopDetail = () => {
         <div className="sa-card">
           <div className="sa-card-header">
             <h2 className="sa-card-title">
-              <CreditCard size={16} color="#10b981" />
+              <CreditCard size={16} color="#D5A642" />
               <span>Plan Utilization & Quotas</span>
             </h2>
             <span className="sa-badge sa-badge-trial">

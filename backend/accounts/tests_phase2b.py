@@ -52,10 +52,12 @@ class Phase2BRegistrationAndOtpTests(APITestCase):
     )
     @patch("accounts.services.registration.is_public_registration_enabled", return_value=True)
     @patch("accounts.views.is_public_registration_enabled", return_value=True)
-    def test_onboarding_config_and_email_register_verify_flow(self, _m1, _m2):
+    def test_onboarding_config_and_open_registration_v1_flow(self, _m1, _m2):
         cfg_resp = self.client.get("/api/auth/onboarding/config/")
         self.assertEqual(cfg_resp.status_code, status.HTTP_200_OK)
         self.assertTrue(cfg_resp.data["registration_enabled"])
+        self.assertEqual(cfg_resp.data["registration_mode"], "OPEN_EMAIL_PASSWORD")
+        self.assertFalse(cfg_resp.data["email_verification_required"])
         self.assertTrue(cfg_resp.data["channels"]["email_otp"])
         self.assertTrue(cfg_resp.data["channels"]["google_oauth"])
         self.assertEqual(cfg_resp.data["otp_length"], 6)
@@ -68,54 +70,43 @@ class Phase2BRegistrationAndOtpTests(APITestCase):
                 {
                     "channel": "EMAIL",
                     "email": "Owner@Kanakku.in",
+                    "phone": "9876543210",
                     "password": "StrongPassword#2026",
+                    "confirm_password": "StrongPassword#2026",
                     "full_name": "Aravind Kumar",
                 },
                 format="json",
             )
-            self.assertEqual(reg_resp.status_code, status.HTTP_202_ACCEPTED)
-            self.assertTrue(reg_resp.data["verification_required"])
-            self.assertNotIn("access", reg_resp.data)
-            self.assertEqual(len(mail.outbox), 1)
+            self.assertEqual(reg_resp.status_code, status.HTTP_201_CREATED)
+            self.assertFalse(reg_resp.data["verification_required"])
+            self.assertIn("access", reg_resp.data)
+            self.assertFalse(reg_resp.data["user"]["email_verified"])
+            self.assertTrue(reg_resp.data["user"]["requires_shop_setup"])
+            self.assertEqual(len(mail.outbox), 0)
 
-            # Extract 6-digit OTP from email body
-            body = mail.outbox[0].body
-            otp = next(tok for tok in body.split() if len(tok) == 6 and tok.isdigit())
-
-            # Unverified user cannot log in yet
-            login_blocked = self.client.post(
+            # V1.0 open-registered unverified user can sign in with email + password
+            login_ok = self.client.post(
                 "/api/auth/login/",
                 {"username": "owner@kanakku.in", "password": "StrongPassword#2026"},
                 format="json",
             )
-            self.assertEqual(login_blocked.status_code, status.HTTP_401_UNAUTHORIZED)
-
-            # Wrong OTP increments attempts persistently
-            bad_verify = self.client.post(
-                "/api/auth/verify/",
-                {"channel": "EMAIL", "target": "owner@kanakku.in", "otp": "000000"},
-                format="json",
-            )
-            self.assertEqual(bad_verify.status_code, status.HTTP_400_BAD_REQUEST)
-            chg = AuthChallengeToken.objects.get(target="owner@kanakku.in")
-            self.assertEqual(chg.attempts, 1)
-
-            # Valid OTP activates account and returns JWTs with requires_shop_setup=True
-            ok_verify = self.client.post(
-                "/api/auth/verify/",
-                {"channel": "EMAIL", "target": "owner@kanakku.in", "otp": otp},
-                format="json",
-            )
-            self.assertEqual(ok_verify.status_code, status.HTTP_200_OK)
-            self.assertIn("access", ok_verify.data)
-            self.assertTrue(ok_verify.data["user"]["email_verified"])
-            self.assertTrue(ok_verify.data["user"]["requires_shop_setup"])
+            self.assertEqual(login_ok.status_code, status.HTTP_200_OK)
+            self.assertFalse(login_ok.data["user"]["email_verified"])
+            self.assertTrue(login_ok.data["user"]["requires_shop_setup"])
 
     @override_settings(
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
     )
-    @patch("accounts.services.registration.is_public_registration_enabled", return_value=True)
-    def test_delivery_failure_invalidates_challenge_and_skips_cooldown(self, _mock_enabled):
+    def test_delivery_failure_invalidates_challenge_and_skips_cooldown(self):
+        user = User.objects.create_user(
+            username=generate_unique_username(),
+            email="retry@kanakku.in",
+            password="StrongPassword#2026",
+        )
+        UserIdentity.objects.create(
+            user=user, email="retry@kanakku.in", email_verified=False, allow_unverified_email_login=True
+        )
+        self.client.force_authenticate(user=user)
         with patch(
             "accounts.services.registration.dispatch_verification_challenge",
             return_value=SimpleNamespace(
@@ -123,40 +114,23 @@ class Phase2BRegistrationAndOtpTests(APITestCase):
             ),
         ):
             fail_resp = self.client.post(
-                "/api/auth/register/",
-                {
-                    "channel": "EMAIL",
-                    "email": "retry@kanakku.in",
-                    "password": "StrongPassword#2026",
-                    "full_name": "Retry Owner",
-                },
+                "/api/auth/identity/verify/request/",
+                {"channel": "EMAIL", "target": "retry_new@kanakku.in"},
                 format="json",
             )
             self.assertEqual(fail_resp.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
             self.assertEqual(fail_resp.data["code"], "DELIVERY_FAILED")
-            # Failed challenge is consumed immediately
-            chg = AuthChallengeToken.objects.filter(target="retry@kanakku.in").first()
+            chg = AuthChallengeToken.objects.filter(target="retry_new@kanakku.in").first()
             self.assertIsNotNone(chg.consumed_at)
 
-        # Immediate retry succeeds even when registrations subsequently close (abandoned shell reclaim)
-        with patch("accounts.services.registration.is_public_registration_enabled", return_value=False), patch(
-            "accounts.services.registration.StoreMembership.objects",
-            return_value=SimpleNamespace(first=lambda: None),
-        ), patch(
-            "accounts.services.registration.record_platform_audit"
-        ):
-            retry_resp = self.client.post(
-                "/api/auth/register/",
-                {
-                    "channel": "EMAIL",
-                    "email": "retry@kanakku.in",
-                    "password": "StrongPassword#2026",
-                    "full_name": "Retry Owner",
-                },
-                format="json",
-            )
-            self.assertEqual(retry_resp.status_code, status.HTTP_202_ACCEPTED)
-            self.assertEqual(len(mail.outbox), 1)
+        # Immediate retry succeeds cleanly without cooldown because failed delivery never armed cooldown
+        retry_resp = self.client.post(
+            "/api/auth/identity/verify/request/",
+            {"channel": "EMAIL", "target": "retry_new@kanakku.in"},
+            format="json",
+        )
+        self.assertEqual(retry_resp.status_code, status.HTTP_202_ACCEPTED)
+        self.assertEqual(len(mail.outbox), 1)
 
     @override_settings(
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
@@ -462,7 +436,7 @@ class SmtpRegistrationHardeningTests(APITestCase):
         mail.outbox.clear()
         self.client = APIClient()
 
-    def test_unconfigured_smtp_returns_503_and_conflicting_tls_ssl_rejected(self):
+    def test_unconfigured_smtp_returns_503_for_otp_and_open_signup_stays_independent(self):
         from accounts.services.notifications import is_email_delivery_configured
 
         with override_settings(
@@ -482,14 +456,17 @@ class SmtpRegistrationHardeningTests(APITestCase):
                 self.assertFalse(cfg.data["registration_enabled"])
                 self.assertFalse(cfg.data["channels"]["email_otp"])
 
+            # Authenticated email verification request fails closed with 503 when SMTP unconfigured
+            usr = User.objects.create_user(
+                username=generate_unique_username(),
+                email="testowner@kanakku.in",
+                password="StrongPassword#2026",
+            )
+            UserIdentity.objects.create(user=usr, email="testowner@kanakku.in", email_verified=False)
+            self.client.force_authenticate(user=usr)
             resp = self.client.post(
-                "/api/auth/register/",
-                {
-                    "channel": "EMAIL",
-                    "email": "testowner@kanakku.in",
-                    "password": "StrongPassword#2026",
-                    "full_name": "Test Owner",
-                },
+                "/api/auth/identity/verify/request/",
+                {"channel": "EMAIL", "target": "verifyme@kanakku.in"},
                 format="json",
             )
             self.assertEqual(resp.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
@@ -506,7 +483,7 @@ class SmtpRegistrationHardeningTests(APITestCase):
         ):
             self.assertFalse(is_email_delivery_configured())
 
-    def test_real_smtp_registration_duplicate_invalid_expired_otp_and_rate_limit(self):
+    def test_real_smtp_delivery_duplicate_invalid_expired_otp_and_rate_limit(self):
         smtp = _LocalSmtpServer(username="mailer@kanakku.in", password="smtp-test-password")
         thread = threading.Thread(target=smtp.serve_forever, daemon=True)
         thread.start()
@@ -533,43 +510,54 @@ class SmtpRegistrationHardeningTests(APITestCase):
                 self.assertIn('"reachable": true', cmd_out.getvalue())
                 self.assertNotIn("smtp-test-password", cmd_out.getvalue())
 
-                # 2. Register over real SMTP backend
+                # 2. Register under open V1.0 (no OTP at signup)
                 reg = self.client.post(
                     "/api/auth/register/",
                     {
                         "channel": "EMAIL",
                         "email": "RealSmtp@Kanakku.in",
+                        "phone": "9876511111",
                         "password": "StrongPassword#2026",
+                        "confirm_password": "StrongPassword#2026",
                         "full_name": "Smtp Owner",
                     },
                     HTTP_X_FORWARDED_FOR="203.0.113.10",
                     format="json",
                 )
-                self.assertEqual(reg.status_code, status.HTTP_202_ACCEPTED)
+                self.assertEqual(reg.status_code, status.HTTP_201_CREATED)
+                self.assertEqual(len(smtp.messages), 0)
+
+                # 3. Verify SMTP backend with authenticated contact verification OTP (expired + wrong + valid)
+                owner_client = APIClient()
+                owner_client.credentials(HTTP_AUTHORIZATION=f"Bearer {reg.data['access']}")
+                sec_req = owner_client.post(
+                    "/api/auth/identity/verify/request/",
+                    {"channel": "EMAIL", "target": "realsmtp@kanakku.in"},
+                    format="json",
+                )
+                self.assertEqual(sec_req.status_code, status.HTTP_202_ACCEPTED)
                 self.assertEqual(len(smtp.messages), 1)
                 otp_match = re.search(r"\b(\d{6})\b", smtp.messages[0]["raw"])
                 self.assertIsNotNone(otp_match)
                 otp = otp_match.group(1)
 
-                # 3. Expired OTP is rejected with 400
                 chg = AuthChallengeToken.objects.get(target="realsmtp@kanakku.in")
                 AuthChallengeToken.objects.filter(pk=chg.pk).update(
                     expires_at=timezone.now() - timedelta(minutes=1)
                 )
-                exp_resp = self.client.post(
-                    "/api/auth/verify/",
+                exp_resp = owner_client.post(
+                    "/api/auth/identity/verify/confirm/",
                     {"channel": "EMAIL", "target": "realsmtp@kanakku.in", "otp": otp},
                     format="json",
                 )
                 self.assertEqual(exp_resp.status_code, status.HTTP_400_BAD_REQUEST)
                 self.assertEqual(exp_resp.data["code"], "INVALID_OR_EXPIRED_OTP")
 
-                # Restore expiry to test wrong OTP attempt tracking, exhaustion, and valid verification
                 AuthChallengeToken.objects.filter(pk=chg.pk).update(
                     expires_at=timezone.now() + timedelta(minutes=10)
                 )
-                bad_resp = self.client.post(
-                    "/api/auth/verify/",
+                bad_resp = owner_client.post(
+                    "/api/auth/identity/verify/confirm/",
                     {"channel": "EMAIL", "target": "realsmtp@kanakku.in", "otp": "999999"},
                     format="json",
                 )
@@ -577,14 +565,13 @@ class SmtpRegistrationHardeningTests(APITestCase):
                 chg.refresh_from_db()
                 self.assertEqual(chg.attempts, 1)
 
-                # Valid OTP activates account cleanly
-                ok_resp = self.client.post(
-                    "/api/auth/verify/",
+                ok_resp = owner_client.post(
+                    "/api/auth/identity/verify/confirm/",
                     {"channel": "EMAIL", "target": "realsmtp@kanakku.in", "otp": otp},
                     format="json",
                 )
                 self.assertEqual(ok_resp.status_code, status.HTTP_200_OK)
-                self.assertIn("access", ok_resp.data)
+                self.assertTrue(ok_resp.data["identity"]["email_verified"])
 
                 # 4. Duplicate email returns 409 ACCOUNT_ALREADY_EXISTS
                 dup_resp = self.client.post(
@@ -592,7 +579,9 @@ class SmtpRegistrationHardeningTests(APITestCase):
                     {
                         "channel": "EMAIL",
                         "email": "realsmtp@kanakku.in",
+                        "phone": "9876511112",
                         "password": "AnotherPassword#2026",
+                        "confirm_password": "AnotherPassword#2026",
                         "full_name": "Duplicate Owner",
                     },
                     HTTP_X_FORWARDED_FOR="203.0.113.11",
@@ -608,7 +597,9 @@ class SmtpRegistrationHardeningTests(APITestCase):
                         {
                             "channel": "EMAIL",
                             "email": "realsmtp@kanakku.in",
+                            "phone": f"987651112{idx}",
                             "password": "AnotherPassword#2026",
+                            "confirm_password": "AnotherPassword#2026",
                             "full_name": "Rate Test",
                         },
                         HTTP_X_FORWARDED_FOR=f"203.0.113.{20 + idx}",
@@ -619,7 +610,9 @@ class SmtpRegistrationHardeningTests(APITestCase):
                     {
                         "channel": "EMAIL",
                         "email": "realsmtp@kanakku.in",
+                        "phone": "9876511199",
                         "password": "AnotherPassword#2026",
+                        "confirm_password": "AnotherPassword#2026",
                         "full_name": "Rate Test",
                     },
                     HTTP_X_FORWARDED_FOR="203.0.113.99",
@@ -664,24 +657,216 @@ class SmtpRegistrationHardeningTests(APITestCase):
             EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend",
             EMAIL_HOST_USER="",
             EMAIL_HOST_PASSWORD="",
-        ), patch("accounts.services.registration.is_public_registration_enabled", return_value=True), patch(
-            "accounts.views.is_public_registration_enabled", return_value=True
-        ), patch("accounts.services.registration.record_platform_audit"), patch(
-            "accounts.views.record_platform_audit"
-        ), patch("accounts.services.identity.StoreMembership.objects", return_value=[]):
+        ):
             self.assertTrue(is_email_delivery_configured())
             cfg = self.client.get("/api/auth/onboarding/config/")
             self.assertEqual(cfg.status_code, status.HTTP_200_OK)
             self.assertTrue(cfg.data["channels"]["email_otp"])
-            reg = self.client.post(
-                "/api/auth/register/",
-                {
-                    "channel": "EMAIL",
-                    "email": "consoledev@kanakku.in",
-                    "password": "StrongPassword#2026",
-                    "full_name": "Console Dev",
-                },
+            user = User.objects.create_user(
+                username=generate_unique_username(),
+                email="consoledev@kanakku.in",
+                password="StrongPassword#2026",
+            )
+            self.client.force_authenticate(user=user)
+            sec = self.client.post(
+                "/api/auth/identity/verify/request/",
+                {"channel": "EMAIL", "target": "consoledev@kanakku.in"},
                 format="json",
             )
-            self.assertEqual(reg.status_code, status.HTTP_202_ACCEPTED)
-            self.assertTrue(reg.data["verification_required"])
+            self.assertEqual(sec.status_code, status.HTTP_202_ACCEPTED)
+            self.assertTrue(sec.data["verification_required"])
+
+
+class ResendEmailIntegrationTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+
+    def test_resend_unconfigured_without_api_key_returns_503(self):
+        from accounts.services.notifications import is_email_delivery_configured
+        from config.settings import resolve_email_backend
+
+        provider, backend = resolve_email_backend(
+            "resend", "django.core.mail.backends.smtp.EmailBackend"
+        )
+        self.assertEqual(provider, "resend")
+        self.assertEqual(backend, "accounts.services.email_backends.ResendEmailBackend")
+
+        with override_settings(
+            EMAIL_BACKEND="accounts.services.email_backends.ResendEmailBackend",
+            EMAIL_PROVIDER="resend",
+            RESEND_API_KEY="",
+            DEFAULT_FROM_EMAIL="Kanakku <onboarding@resend.dev>",
+        ):
+            self.assertFalse(is_email_delivery_configured())
+            with patch("accounts.views.is_public_registration_enabled", return_value=True):
+                cfg = self.client.get("/api/auth/onboarding/config/")
+                self.assertEqual(cfg.status_code, status.HTTP_200_OK)
+                self.assertFalse(cfg.data["channels"]["email_otp"])
+
+            user = User.objects.create_user(
+                username=generate_unique_username(),
+                email="resendowner@kanakku.in",
+                password="StrongPassword#2026",
+            )
+            self.client.force_authenticate(user=user)
+            sec = self.client.post(
+                "/api/auth/identity/verify/request/",
+                {"channel": "EMAIL", "target": "resendowner@kanakku.in"},
+                format="json",
+            )
+            self.assertEqual(sec.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+            self.assertEqual(sec.data["code"], "DELIVERY_UNAVAILABLE")
+
+    def test_resend_registration_otp_verify_password_reset_and_diagnostics(self):
+        from django.core.mail import EmailMultiAlternatives
+
+        sent_requests = []
+
+        def fake_post(url, json=None, headers=None, timeout=None):
+            sent_requests.append({"url": url, "json": json, "headers": headers, "timeout": timeout})
+            return SimpleNamespace(status_code=200, json=lambda: {"id": "re_msg_123"})
+
+        user = User.objects.create_user(
+            username=generate_unique_username(),
+            email="resendowner@kanakku.in",
+            password="StrongPassword#2026",
+        )
+        UserIdentity.objects.create(
+            user=user, email="resendowner@kanakku.in", email_verified=False
+        )
+
+        with override_settings(
+            DEBUG=False,
+            EMAIL_BACKEND="accounts.services.email_backends.ResendEmailBackend",
+            EMAIL_PROVIDER="resend",
+            RESEND_API_KEY="re_test_secret_api_key_do_not_log",
+            RESEND_API_URL="https://api.resend.com/emails",
+            DEFAULT_FROM_EMAIL="Kanakku <onboarding@resend.dev>",
+            EMAIL_TIMEOUT=12,
+        ), patch("accounts.services.email_backends.requests.post", side_effect=fake_post), patch(
+            "accounts.services.registration.is_public_registration_enabled", return_value=True
+        ), patch(
+            "accounts.views.is_public_registration_enabled", return_value=True
+        ), patch("accounts.services.registration.record_platform_audit"), patch(
+            "accounts.views.record_platform_audit"
+        ), patch("accounts.services.identity.StoreMembership.objects", return_value=[]):
+            # 1. Config & diagnostic command check (never leaks API key)
+            cfg = self.client.get("/api/auth/onboarding/config/")
+            self.assertEqual(cfg.status_code, status.HTTP_200_OK)
+            self.assertTrue(cfg.data["channels"]["email_otp"])
+
+            cmd_out = StringIO()
+            call_command("verify_smtp", "--connect", stdout=cmd_out)
+            self.assertIn('"provider": "resend"', cmd_out.getvalue())
+            self.assertIn('"configured": true', cmd_out.getvalue())
+            self.assertNotIn("re_test_secret_api_key_do_not_log", cmd_out.getvalue())
+
+            # 2. Secondary email verification OTP dispatches via mocked Resend HTTPS API
+            self.client.force_authenticate(user=user)
+            sec = self.client.post(
+                "/api/auth/identity/verify/request/",
+                {"channel": "EMAIL", "target": "ResendOwner@Kanakku.in"},
+                format="json",
+            )
+            self.assertEqual(sec.status_code, status.HTTP_202_ACCEPTED)
+            self.assertEqual(len(sent_requests), 1)
+            call = sent_requests[0]
+            self.assertEqual(call["url"], "https://api.resend.com/emails")
+            self.assertEqual(call["timeout"], 12)
+            self.assertEqual(
+                call["headers"]["Authorization"], "Bearer re_test_secret_api_key_do_not_log"
+            )
+            self.assertEqual(call["headers"]["User-Agent"], "Kanakku-Backend/1.0")
+            self.assertEqual(call["json"]["from"], "Kanakku <onboarding@resend.dev>")
+            self.assertEqual(call["json"]["to"], ["resendowner@kanakku.in"])
+            otp = re.search(r"\b(\d{6})\b", call["json"]["text"]).group(1)
+
+            # 3. Verify OTP marks email verified cleanly
+            ver = self.client.post(
+                "/api/auth/identity/verify/confirm/",
+                {"channel": "EMAIL", "target": "resendowner@kanakku.in", "otp": otp},
+                format="json",
+            )
+            self.assertEqual(ver.status_code, status.HTTP_200_OK)
+            self.assertTrue(ver.data["identity"]["email_verified"])
+
+            # 4. Verified user password reset flow reuses ResendEmailBackend seamlessly
+            forgot = APIClient().post(
+                "/api/auth/forgot-password/",
+                {"email": "resendowner@kanakku.in"},
+                format="json",
+            )
+            self.assertEqual(forgot.status_code, status.HTTP_200_OK)
+            self.assertTrue(forgot.data["delivery_configured"])
+            self.assertEqual(len(sent_requests), 2)
+            self.assertIn("Password Reset", sent_requests[1]["json"]["subject"])
+
+            # 5. Direct EmailMultiAlternatives HTML + text payload compatibility
+            msg = EmailMultiAlternatives(
+                subject="HTML Test",
+                body="Plain text body",
+                from_email="Kanakku <onboarding@resend.dev>",
+                to=["resendowner@kanakku.in"],
+                reply_to=["support@kanakku.in"],
+            )
+            msg.attach_alternative("<p>HTML body</p>", "text/html")
+            self.assertEqual(msg.send(), 1)
+            self.assertEqual(sent_requests[2]["json"]["html"], "<p>HTML body</p>")
+            self.assertEqual(sent_requests[2]["json"]["reply_to"], ["support@kanakku.in"])
+
+    def test_resend_api_error_and_timeout_fail_safely_without_leaking_secrets(self):
+        import requests as req_lib
+
+        def fake_forbidden(_url, **_kwargs):
+            return SimpleNamespace(
+                status_code=403,
+                json=lambda: {
+                    "name": "validation_error",
+                    "message": "You can only send testing emails to your own email address.",
+                },
+            )
+
+        user = User.objects.create_user(
+            username=generate_unique_username(),
+            email="blocked@kanakku.in",
+            password="StrongPassword#2026",
+        )
+        UserIdentity.objects.create(user=user, email="blocked@kanakku.in", email_verified=False)
+        self.client.force_authenticate(user=user)
+
+        with override_settings(
+            DEBUG=False,
+            EMAIL_BACKEND="accounts.services.email_backends.ResendEmailBackend",
+            EMAIL_PROVIDER="resend",
+            RESEND_API_KEY="re_live_top_secret_key",
+            DEFAULT_FROM_EMAIL="Kanakku <onboarding@resend.dev>",
+        ):
+            # Case A: HTTP 403 domain/recipient restriction returns 503 DELIVERY_FAILED, invalidates OTP, skips cooldown
+            with patch("accounts.services.email_backends.requests.post", side_effect=fake_forbidden), self.assertLogs(
+                "accounts.services", level="ERROR"
+            ) as log_cm:
+                resp_403 = self.client.post(
+                    "/api/auth/identity/verify/request/",
+                    {"channel": "EMAIL", "target": "blocked@kanakku.in"},
+                    format="json",
+                )
+            self.assertEqual(resp_403.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+            self.assertEqual(resp_403.data["code"], "DELIVERY_FAILED")
+            chg = AuthChallengeToken.objects.filter(target="blocked@kanakku.in").first()
+            self.assertIsNotNone(chg.consumed_at)
+            logs_joined = "\n".join(log_cm.output)
+            self.assertNotIn("re_live_top_secret_key", logs_joined)
+
+            # Case B: Network timeout triggers immediate retry failure without exposing secrets & without cooldown
+            with patch(
+                "accounts.services.email_backends.requests.post",
+                side_effect=req_lib.Timeout("timed out"),
+            ):
+                resp_timeout = self.client.post(
+                    "/api/auth/identity/verify/request/",
+                    {"channel": "EMAIL", "target": "blocked@kanakku.in"},
+                    format="json",
+                )
+            self.assertEqual(resp_timeout.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+            self.assertEqual(resp_timeout.data["code"], "DELIVERY_FAILED")

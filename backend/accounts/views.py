@@ -5,13 +5,15 @@ from django.conf import settings
 from mongoengine.connection import ConnectionFailure
 from mongoengine.errors import OperationError
 from pymongo.errors import PyMongoError
-from rest_framework import status
+from rest_framework import exceptions, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from config.audit_logger import record_platform_audit
+from config.idempotency import extract_idempotency_key
+from tenants.models import PlatformConfig
 
 from .models import StoreProfile, UserIdentity, UserProfile
 from .permissions import ROLE_PERMISSION_MATRIX, CanManageShopSettings
@@ -19,6 +21,11 @@ from .serializers import (
     ChangePasswordSerializer,
     CustomTokenObtainPairSerializer,
     UserProfileSerializer,
+)
+from .services.bot_protection import (
+    BotProtectionError,
+    get_public_captcha_config,
+    verify_captcha_token,
 )
 from .services.challenges import (
     ChallengeValidationError,
@@ -41,6 +48,7 @@ from .services.google_oauth import (
     unlink_google_account,
 )
 from .services.identity import (
+    StoreMembershipUnavailableError,
     build_auth_session_payload,
     get_or_create_user_identity,
     resolve_store_memberships,
@@ -49,8 +57,14 @@ from .services.identity import (
 from .services.notifications import (
     is_email_delivery_configured,
     is_sms_delivery_configured,
+    mask_contact_target,
 )
 from .services.onboarding import GSTIN_REGEX
+from .services.recovery import (
+    RecoveryServiceError,
+    complete_support_assisted_recovery,
+    submit_public_recovery_request,
+)
 from .services.registration import (
     RegistrationError,
     _normalize_channel_and_target,
@@ -61,6 +75,8 @@ from .services.registration import (
 )
 
 logger = logging.getLogger(__name__)
+LOGIN_IP_LIMIT = 30
+LOGIN_TARGET_LIMIT = 15
 
 
 def _validate_google_xhr_origin(request) -> bool:
@@ -82,6 +98,80 @@ def _validate_google_xhr_origin(request) -> bool:
 class CustomTokenObtainPairView(TokenObtainPairView):
     serializer_class = CustomTokenObtainPairSerializer
 
+    def post(self, request, *args, **kwargs):
+        data = request.data if isinstance(request.data, dict) else {}
+        ip_addr = get_request_ip(request)
+        raw_identifier = (
+            data.get("email")
+            or data.get("phone")
+            or data.get("identifier")
+            or data.get("username")
+            or ""
+        )
+        norm_id = raw_identifier.strip().lower() if isinstance(raw_identifier, str) else ""
+
+        try:
+            enforce_rate_limit("login_ip", ip_addr, LOGIN_IP_LIMIT)
+            if norm_id:
+                enforce_rate_limit("login_target", norm_id, LOGIN_TARGET_LIMIT)
+            verify_captcha_token(data.get("captcha_token"), remote_ip=ip_addr)
+        except RateLimitExceededError as exc:
+            return Response(
+                {"detail": str(exc), "code": "RATE_LIMIT_EXCEEDED"},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+        except RateLimitBackendUnavailableError as exc:
+            return Response(
+                {"detail": str(exc), "code": "CACHE_UNAVAILABLE"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except BotProtectionError as exc:
+            return Response(exc.payload, status=exc.status_code)
+
+        serializer = self.get_serializer(data=data)
+        try:
+            serializer.is_valid(raise_exception=True)
+        except exceptions.AuthenticationFailed:
+            masked_id = mask_contact_target(
+                "EMAIL" if "@" in norm_id else "OTHER",
+                norm_id,
+            )
+            record_platform_audit(
+                action="USER_LOGIN_FAILED",
+                entity_type="User",
+                entity_id="",
+                after={"identifier_masked": masked_id},
+                request=request,
+            )
+            raise
+        except (StoreMembershipUnavailableError, PyMongoError, OperationError, ConnectionFailure) as exc:
+            logger.error("Login blocked: store membership lookup unavailable (%s).", type(exc).__name__)
+            return Response(
+                {
+                    "detail": "Authentication could not verify your store workspace because the database is temporarily unavailable. Please try again.",
+                    "code": "DATABASE_UNAVAILABLE",
+                    "database_available": False,
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        payload = serializer.validated_data
+        user_obj = getattr(serializer, "user", None)
+        user_meta = payload.get("user") if isinstance(payload, dict) else {}
+        record_platform_audit(
+            action="USER_LOGIN_SUCCESS",
+            entity_type="User",
+            entity_id=str(user_meta.get("id", "")),
+            store_id=user_meta.get("active_store_id"),
+            after={
+                "email_verified": bool(user_meta.get("email_verified", False)),
+                "has_store": bool(user_meta.get("has_store", False)),
+            },
+            actor=user_obj,
+            request=request,
+        )
+        return Response(payload, status=status.HTTP_200_OK)
+
 
 class MeAPIView(APIView):
     """Returns the authenticated user's identity, verification flags, and tenant memberships."""
@@ -99,7 +189,7 @@ class MeAPIView(APIView):
             membership_info = resolve_store_memberships(
                 user, requested_store_id=requested_store_id
             )
-        except (PyMongoError, OperationError, ConnectionFailure):
+        except (StoreMembershipUnavailableError, PyMongoError, OperationError, ConnectionFailure):
             logger.exception("MongoDB unavailable while resolving user store memberships.")
             return Response(
                 {
@@ -133,20 +223,35 @@ class MeAPIView(APIView):
 
 
 class OnboardingConfigAPIView(APIView):
-    """Publicly exposes enabled registration channels and OTP configuration."""
+    """Publicly exposes registration policy, bot-protection config, and support contacts."""
 
     permission_classes = [AllowAny]
     authentication_classes = []
 
     def get(self, request):
         google_client_id = (getattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "") or "").strip()
+        support_email = ""
+        support_phone = ""
+        try:
+            cfg = PlatformConfig.get_solo()
+            support_email = (cfg.support_email or "").strip()
+            support_phone = (cfg.support_phone or "").strip()
+        except Exception:
+            pass
         return Response(
             {
                 "registration_enabled": is_public_registration_enabled(),
+                "registration_mode": "OPEN_EMAIL_PASSWORD",
+                "email_verification_required": False,
                 "channels": {
                     "email_otp": is_email_delivery_configured(),
                     "phone_otp": is_sms_delivery_configured(),
                     "google_oauth": is_google_oauth_configured(),
+                },
+                "captcha": get_public_captcha_config(),
+                "support": {
+                    "support_email": support_email or None,
+                    "support_phone": support_phone or None,
                 },
                 "google_client_id": google_client_id or None,
                 "otp_length": 6,
@@ -157,23 +262,27 @@ class OnboardingConfigAPIView(APIView):
 
 
 class PublicRegisterAPIView(APIView):
-    """Initial self-service account registration with Email/Phone OTP verification."""
+    """Open V1.0 self-service email + password registration without mandatory OTP."""
 
     permission_classes = [AllowAny]
     authentication_classes = []
 
     def post(self, request):
         data = request.data if isinstance(request.data, dict) else {}
+        idempotency_key = extract_idempotency_key(request)
         try:
             payload = register_public_user(
-                channel=data.get("channel") or ("PHONE" if data.get("phone") and not data.get("email") else "EMAIL"),
+                channel=data.get("channel") or "EMAIL",
                 email=data.get("email"),
                 phone=data.get("phone"),
                 password=data.get("password") or "",
+                confirm_password=data.get("confirm_password"),
                 full_name=data.get("full_name") or "",
+                captcha_token=data.get("captcha_token"),
+                idempotency_key=idempotency_key,
                 request=request,
             )
-            return Response(payload, status=status.HTTP_202_ACCEPTED)
+            return Response(payload, status=status.HTTP_201_CREATED)
         except RegistrationError as exc:
             return Response(exc.payload, status=exc.status_code, headers=exc.headers)
 
@@ -451,6 +560,52 @@ class ResetPasswordAPIView(APIView):
         except RateLimitBackendUnavailableError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         except ChallengeValidationError as exc:
+            return Response(exc.payload, status=exc.status_code)
+
+
+class PublicRecoveryRequestAPIView(APIView):
+    """Public rate-limited support-assisted recovery submission with strict anti-enumeration."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        data = request.data if isinstance(request.data, dict) else {}
+        try:
+            payload = submit_public_recovery_request(
+                identifier=data.get("identifier") or data.get("email"),
+                claimed_full_name=data.get("claimed_full_name") or data.get("full_name") or "",
+                claimed_shop_name=data.get("claimed_shop_name") or data.get("shop_name") or "",
+                contact_email=data.get("contact_email"),
+                contact_phone=data.get("contact_phone") or data.get("phone"),
+                reason=data.get("reason") or "",
+                captcha_token=data.get("captcha_token"),
+                request=request,
+            )
+            return Response(payload, status=status.HTTP_202_ACCEPTED)
+        except RecoveryServiceError as exc:
+            return Response(exc.payload, status=exc.status_code)
+
+
+class PublicRecoveryCompleteAPIView(APIView):
+    """Consumes an approved single-use support recovery token to set a new password."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        data = request.data if isinstance(request.data, dict) else {}
+        raw_token = data.get("token") or data.get("recovery_token")
+        try:
+            payload = complete_support_assisted_recovery(
+                identifier=data.get("identifier") or data.get("email") or data.get("username"),
+                raw_token=raw_token,
+                new_password=data.get("new_password"),
+                confirm_password=data.get("confirm_password"),
+                request=request,
+            )
+            return Response(payload, status=status.HTTP_200_OK)
+        except RecoveryServiceError as exc:
             return Response(exc.payload, status=exc.status_code)
 
 

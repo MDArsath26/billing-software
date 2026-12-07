@@ -99,7 +99,7 @@ export const HOW_IT_WORKS_STEPS = [
     step: "01",
     title: "Create Your Account",
     description:
-      "Choose Register or Start Free Trial and sign up with Email + password, Phone + password, or Google sign-in, then complete the required verification steps in the approved self-service onboarding flow.",
+      "Choose Register or Start Free Trial and sign up with your full name, email address, phone number, and password—open self-service onboarding with no invitation code or email OTP barrier.",
     badge: "Self-service signup",
   },
   {

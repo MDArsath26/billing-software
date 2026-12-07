@@ -9,7 +9,6 @@ import {
   FileText,
   HardDrive,
   IndianRupee,
-  Plus,
   RefreshCw,
   Server,
 } from "lucide-react";
@@ -97,14 +96,6 @@ const AdminDashboard = () => {
           >
             <RefreshCw size={16} />
             <span>Refresh</span>
-          </button>
-          <button
-            type="button"
-            className="sa-btn sa-btn-primary"
-            onClick={() => navigate("/super-admin/shops?create=1")}
-          >
-            <Plus size={16} />
-            <span>New Shop</span>
           </button>
         </div>
       </div>

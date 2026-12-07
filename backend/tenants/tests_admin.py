@@ -147,6 +147,60 @@ class MiddlewareTests(APITestCase):
         self.assertEqual(resp.status_code, 403)
         self.assertEqual(resp.json()["status"], "SUSPENDED")
 
+    @patch("accounts.services.recovery.record_platform_audit")
+    def test_recovery_requests_exempt_from_tenant_scoping_and_admin_queue_protected(
+        self, _mock_audit
+    ):
+        cache.set(
+            MAINTENANCE_CACHE_KEY,
+            {"maintenance_mode": False, "maintenance_message": ""},
+            60,
+        )
+        # 1. Anonymous recovery submission succeeds without tenant context
+        anon_resp = self.client.post(
+            "/api/auth/recovery-requests/",
+            {
+                "identifier": "cashier@shop.com",
+                "claimed_full_name": "Cashier User",
+                "contact_phone": "9876543210",
+            },
+            format="json",
+        )
+        self.assertEqual(anon_resp.status_code, status.HTTP_202_ACCEPTED)
+
+        # 2. Authenticated user with zero active stores using Bearer JWT is NOT blocked
+        # by TenantScopingMiddleware on /api/auth/recovery-requests/ or .../complete/
+        refresh = RefreshToken.for_user(self.shop_user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {refresh.access_token}")
+        with patch("config.middleware.StoreMembership.objects") as mock_mem:
+            mock_mem.return_value.first.return_value = None
+            req_resp = self.client.post(
+                "/api/auth/recovery-requests/",
+                {
+                    "identifier": "cashier@shop.com",
+                    "claimed_full_name": "Cashier User",
+                    "contact_phone": "9876543210",
+                },
+                format="json",
+            )
+            self.assertEqual(req_resp.status_code, status.HTTP_202_ACCEPTED)
+
+            comp_resp = self.client.post(
+                "/api/auth/recovery-requests/complete/",
+                {
+                    "identifier": "cashier@shop.com",
+                    "token": "invalid-token",
+                    "new_password": "NewStrongPass!987",
+                    "confirm_password": "NewStrongPass!987",
+                },
+                format="json",
+            )
+            self.assertEqual(comp_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+            # Super Admin recovery queue remains strictly forbidden to non-admins
+            admin_q = self.client.get("/api/admin/recovery-requests/")
+            self.assertEqual(admin_q.status_code, status.HTTP_403_FORBIDDEN)
+
 
 class EntitlementServiceTests(APITestCase):
     def setUp(self):

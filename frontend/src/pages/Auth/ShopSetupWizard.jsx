@@ -22,6 +22,7 @@ const ShopSetupWizard = () => {
   const [form, setForm] = useState({
     name: "",
     slug: "",
+    business_type: "Clothing & Textile Retail",
     owner_name: user?.full_name || "",
     phone: user?.phone || "",
     email: user?.email || "",
@@ -128,22 +129,22 @@ const ShopSetupWizard = () => {
           </p>
           <div className="kn-auth-highlights">
             <div className="kn-auth-highlight">
-              <Sparkles size={16} color="#f5a623" />
+              <Sparkles size={16} color="#D5A642" />
               <span>14-day Premium trial activated automatically</span>
             </div>
             <div className="kn-auth-highlight">
-              <CheckCircle2 size={16} color="#10b981" />
+              <CheckCircle2 size={16} color="#D5A642" />
               <span>No card required &amp; zero automatic charges</span>
             </div>
             <div className="kn-auth-highlight">
-              <CheckCircle2 size={16} color="#10b981" />
+              <CheckCircle2 size={16} color="#8ECDF0" />
               <span>Enable or disable GST anytime in Shop Settings</span>
             </div>
           </div>
         </div>
 
         <div className="kn-auth-brand-foot">
-          <span>© {new Date().getFullYear()} Kanakku SaaS</span>
+          <span>© 2026 KANAKKU</span>
           <span>Step 2 of 2</span>
         </div>
       </aside>
@@ -152,11 +153,18 @@ const ShopSetupWizard = () => {
         <div className="kn-auth-card kn-auth-card--wide">
           <div className="kn-auth-header">
             <h2>
-              <Store size={22} style={{ display: "inline", verticalAlign: "-4px", marginRight: "8px", color: "#0ea5e9" }} />
+              <Store size={22} style={{ display: "inline", verticalAlign: "-4px", marginRight: "8px", color: "#17191F" }} />
               Set up your Retail Shop
             </h2>
             <p>Step 2 of 2 — Create your store workspace and activate your 14-day Premium trial</p>
           </div>
+
+          {user && !user.email_verified && (
+            <div className="kn-alert kn-alert--info" style={{ fontSize: "0.82rem" }}>
+              Your owner email is currently unverified. You can complete shop setup now and verify
+              your email once email verification launches.
+            </div>
+          )}
 
           {error && <div className="kn-alert kn-alert--error">{error}</div>}
 
@@ -190,8 +198,9 @@ const ShopSetupWizard = () => {
                 {slugCheck && (
                   <small
                     style={{
-                      color: slugCheck.valid && slugCheck.available ? "#059669" : "#dc2626",
+                      color: slugCheck.valid && slugCheck.available ? "#17191F" : "#dc2626",
                       fontSize: "0.75rem",
+                      fontWeight: 600,
                     }}
                   >
                     {slugCheck.valid
@@ -229,13 +238,29 @@ const ShopSetupWizard = () => {
             </div>
 
             <div className="kn-field">
-              <label htmlFor="shop-addr">Shop Address</label>
+              <label htmlFor="shop-biz-type">Business Type</label>
+              <select
+                id="shop-biz-type"
+                value={form.business_type}
+                onChange={(e) => setForm({ ...form, business_type: e.target.value })}
+              >
+                <option value="Clothing & Textile Retail">Clothing &amp; Textile Retail</option>
+                <option value="Boutique & Fashion">Boutique &amp; Fashion</option>
+                <option value="General Retail Store">General Retail Store</option>
+                <option value="Footwear & Accessories">Footwear &amp; Accessories</option>
+                <option value="Other Retail">Other Retail</option>
+              </select>
+            </div>
+
+            <div className="kn-field">
+              <label htmlFor="shop-addr">Shop Address *</label>
               <input
                 id="shop-addr"
                 type="text"
                 placeholder="42 Nehru Street, Anna Nagar"
                 value={form.address_line1}
                 onChange={(e) => setForm({ ...form, address_line1: e.target.value })}
+                required
               />
             </div>
 

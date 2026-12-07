@@ -102,6 +102,7 @@ class TenantScopingMiddleware:
         "/api/auth/me/",
         "/api/auth/forgot-password/",
         "/api/auth/reset-password/",
+        "/api/auth/recovery-requests/",
         "/api/auth/change-password/",
         "/api/auth/register/",
         "/api/auth/verify/",

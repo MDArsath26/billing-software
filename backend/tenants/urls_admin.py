@@ -13,6 +13,11 @@ from tenants.views_admin import (
     AdminPlanDetailAPIView,
     AdminPlanListCreateAPIView,
     AdminPlatformSettingsAPIView,
+    AdminRecoveryRequestApproveAPIView,
+    AdminRecoveryRequestDetailAPIView,
+    AdminRecoveryRequestListAPIView,
+    AdminRecoveryRequestRejectAPIView,
+    AdminRecoveryRequestReviewAPIView,
     AdminShopAssignPlanAPIView,
     AdminShopDetailAPIView,
     AdminShopListAPIView,
@@ -37,9 +42,14 @@ urlpatterns = [
     path("shops/check-slug/", AdminShopSlugCheckAPIView.as_view(), name="admin_shop_check_slug"),
     path("shops/", AdminShopListAPIView.as_view(), name="admin_shop_list"),
     path("shops/<str:shop_id>/", AdminShopDetailAPIView.as_view(), name="admin_shop_detail"),
-    # Support Tickets (ADM-M7)
+    # Support Tickets (ADM-M7) & Unverified Account Recovery Queue (V1.0)
     path("support-tickets/", AdminSupportRequestListAPIView.as_view(), name="admin_support_tickets"),
     path("support-tickets/<str:ticket_id>/", AdminSupportRequestResolveAPIView.as_view(), name="admin_support_ticket_resolve"),
+    path("recovery-requests/", AdminRecoveryRequestListAPIView.as_view(), name="admin_recovery_request_list"),
+    path("recovery-requests/<int:request_id>/", AdminRecoveryRequestDetailAPIView.as_view(), name="admin_recovery_request_detail"),
+    path("recovery-requests/<int:request_id>/review/", AdminRecoveryRequestReviewAPIView.as_view(), name="admin_recovery_request_review"),
+    path("recovery-requests/<int:request_id>/approve/", AdminRecoveryRequestApproveAPIView.as_view(), name="admin_recovery_request_approve"),
+    path("recovery-requests/<int:request_id>/reject/", AdminRecoveryRequestRejectAPIView.as_view(), name="admin_recovery_request_reject"),
     path("shops/<str:shop_id>/status/", AdminShopStatusAPIView.as_view(), name="admin_shop_status"),
     path(
         "shops/<str:shop_id>/assign-plan/",

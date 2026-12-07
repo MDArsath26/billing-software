@@ -30,6 +30,21 @@ This file is the central backlog for sudden ideas, small requirements, UI/UX imp
 
 ## New Ideas & Future Enhancements
 
+- [ ] **Add Help & Support to the Shop Owner Panel, connected to a Support Inbox in the Super Admin Panel.**
+  - [ ] Let Shop Owners create support tickets with a subject, description, category (e.g. Billing, Technical, Account, Feature Request, Other), and priority.
+  - [ ] Generate a unique ticket number and associate each ticket with the correct Store/Tenant and submitting user.
+  - [ ] Show incoming tickets in a centralized Super Admin Support Inbox with filters for status, category, priority, and shop.
+  - [ ] Let Super Admin view ticket details and conversation, reply, and update ticket status.
+  - [ ] Show Super Admin replies and status updates in the Shop Owner Help & Support area; allow the Shop Owner to reply.
+  - [ ] Define ticket statuses (New, Open, Waiting for Shop Owner, Resolved, Closed) and track timestamps/history.
+  - [ ] Enforce tenant isolation so Shop Owners can only access their own shop's tickets; Super Admin access must follow admin permissions.
+  - [ ] Consider in-app notifications for new replies and status changes; email/WhatsApp notifications can be added later.
+  - [ ] Plan attachment handling, file type/size limits, and secure access if screenshots/files are supported.
+  - **Status:** Idea captured — detailed workflow, permissions, and implementation scope pending review.
+- [ ] **Add a Health feature to the Shop Owner Panel.**
+  - [ ] Define the purpose, metrics, and information the Health section should display.
+  - [ ] Plan the UI, access permissions, and any required backend/API support.
+  - **Status:** Idea captured — requirements and scope pending review.
 - Add new ideas here as they are shared.
 
 ## Review & Implementation

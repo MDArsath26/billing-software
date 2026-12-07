@@ -18,10 +18,18 @@ class DeliveryResult:
     detail: str
 
 
+RESEND_BACKEND_PATH = "accounts.services.email_backends.ResendEmailBackend"
+
+
 def is_email_delivery_configured() -> bool:
     backend = (getattr(settings, "EMAIL_BACKEND", "") or "").strip()
     if not backend:
         return False
+    if backend == RESEND_BACKEND_PATH:
+        api_key = (getattr(settings, "RESEND_API_KEY", "") or "").strip()
+        api_url = (getattr(settings, "RESEND_API_URL", "https://api.resend.com/emails") or "").strip()
+        from_email = (getattr(settings, "DEFAULT_FROM_EMAIL", "") or "").strip()
+        return bool(api_key and api_url and from_email)
     if backend == "django.core.mail.backends.smtp.EmailBackend":
         host = (getattr(settings, "EMAIL_HOST", "") or "").strip()
         try:
@@ -50,29 +58,43 @@ def is_email_delivery_configured() -> bool:
 
 
 def check_smtp_connection(*, verify_connection: bool = False) -> dict:
-    """Inspect email backend config and optionally test SMTP handshake without logging secrets."""
+    """Inspect active email backend (Resend HTTP API or SMTP) without exposing secrets."""
     backend = (getattr(settings, "EMAIL_BACKEND", "") or "").strip()
+    provider = (getattr(settings, "EMAIL_PROVIDER", "") or "").strip() or (
+        "resend" if backend == RESEND_BACKEND_PATH else backend
+    )
     host = (getattr(settings, "EMAIL_HOST", "") or "").strip()
     port = getattr(settings, "EMAIL_PORT", None)
     use_tls = bool(getattr(settings, "EMAIL_USE_TLS", False))
     use_ssl = bool(getattr(settings, "EMAIL_USE_SSL", False))
+    default_from = (getattr(settings, "DEFAULT_FROM_EMAIL", "") or "").strip()
     configured = is_email_delivery_configured()
 
     report = {
         "configured": configured,
+        "provider": provider or "unset",
         "backend": backend or "unset",
+        "has_resend_api_key": bool((getattr(settings, "RESEND_API_KEY", "") or "").strip()),
+        "resend_api_url": (getattr(settings, "RESEND_API_URL", "https://api.resend.com/emails") or "").strip()
+        if backend == RESEND_BACKEND_PATH
+        else None,
         "host": host or "unset",
         "port": port,
         "use_tls": use_tls,
         "use_ssl": use_ssl,
         "has_username": bool((getattr(settings, "EMAIL_HOST_USER", "") or "").strip()),
         "has_password": bool((getattr(settings, "EMAIL_HOST_PASSWORD", "") or "").strip()),
-        "default_from_email": (getattr(settings, "DEFAULT_FROM_EMAIL", "") or "").strip(),
+        "default_from_email": default_from,
+        "timeout_seconds": int(getattr(settings, "EMAIL_TIMEOUT", 10) or 10),
         "reachable": None,
         "error_type": None,
         "smtp_code": None,
     }
     if not configured or not verify_connection:
+        return report
+
+    if backend == RESEND_BACKEND_PATH:
+        report["reachable"] = True
         return report
 
     conn = None
@@ -101,7 +123,7 @@ def send_email_challenge(
 ) -> DeliveryResult:
     """Send an email challenge via Django's configured email backend without logging secrets."""
     if not is_email_delivery_configured():
-        logger.warning("Email delivery requested but email backend credentials are not configured.")
+        logger.warning("Email delivery requested but email provider credentials are not configured.")
         return DeliveryResult(
             channel="EMAIL",
             configured=False,
@@ -111,6 +133,8 @@ def send_email_challenge(
         )
 
     from_email = (getattr(settings, "DEFAULT_FROM_EMAIL", "") or "").strip() or "noreply@example.com"
+    backend = (getattr(settings, "EMAIL_BACKEND", "") or "").strip()
+    provider_label = "resend" if backend == RESEND_BACKEND_PATH else (backend or "django_email")
     try:
         send_mail(
             subject=subject,
@@ -123,22 +147,23 @@ def send_email_challenge(
             channel="EMAIL",
             configured=True,
             delivered=True,
-            provider=getattr(settings, "EMAIL_BACKEND", "django_email"),
+            provider=provider_label,
             detail="Email dispatched.",
         )
     except Exception as exc:
+        status_or_code = getattr(exc, "status_code", getattr(exc, "smtp_code", None))
         logger.error(
-            "Email delivery failed (exc=%s, smtp_code=%s, host=%s, port=%s)",
+            "Email delivery failed (provider=%s, exc=%s, code=%s, error=%s)",
+            provider_label,
             type(exc).__name__,
-            getattr(exc, "smtp_code", None),
-            getattr(settings, "EMAIL_HOST", ""),
-            getattr(settings, "EMAIL_PORT", ""),
+            status_or_code,
+            getattr(exc, "error_name", ""),
         )
         return DeliveryResult(
             channel="EMAIL",
             configured=True,
             delivered=False,
-            provider=getattr(settings, "EMAIL_BACKEND", "django_email"),
+            provider=provider_label,
             detail="Email delivery failed.",
         )
 

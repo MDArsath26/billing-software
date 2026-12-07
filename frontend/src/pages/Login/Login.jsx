@@ -1,8 +1,8 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Lock, User } from "lucide-react";
+import CaptchaWidget from "../../components/Auth/CaptchaWidget";
 import KanakkuLogo from "../../components/Brand/KanakkuLogo";
-import GoogleSignInButton from "../../components/Auth/GoogleSignInButton";
 import { useAuth } from "../../context/AuthContext";
 import { getOnboardingConfig } from "../../services/api";
 import "./Login.css";
@@ -10,11 +10,13 @@ import "./Login.css";
 const Login = () => {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [onboardingCfg, setOnboardingCfg] = useState(null);
 
-  const { login, loginWithGoogle } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -34,63 +36,56 @@ const Login = () => {
     };
   }, []);
 
-  const routeAfterAuth = useCallback(
-    (userData) => {
-      if (userData?.requires_shop_setup) {
-        navigate("/onboarding/shop-setup", { replace: true });
-      } else {
-        navigate(from === "/onboarding/shop-setup" ? "/dashboard" : from, { replace: true });
-      }
-    },
-    [from, navigate]
-  );
+  const routeAfterAuth = (userData) => {
+    if (userData?.requires_shop_setup) {
+      navigate("/onboarding/shop-setup", { replace: true });
+    } else {
+      navigate(from === "/onboarding/shop-setup" ? "/dashboard" : from, { replace: true });
+    }
+  };
+
+  const captchaEnabled = Boolean(onboardingCfg?.captcha?.enabled);
+  const captchaSiteKey = (
+    onboardingCfg?.captcha?.site_key ||
+    import.meta.env?.VITE_CAPTCHA_SITE_KEY ||
+    ""
+  ).trim();
+  const captchaConfigured = Boolean(captchaEnabled && captchaSiteKey);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    if (captchaEnabled) {
+      if (!captchaConfigured) {
+        setError("Security verification is not configured yet. Please try again later.");
+        return;
+      }
+      if (!captchaToken.trim()) {
+        setError("Please complete the security verification challenge.");
+        return;
+      }
+    }
     setLoading(true);
     try {
-      const userData = await login(identifier.trim(), password);
+      const extra =
+        captchaEnabled && captchaToken.trim()
+          ? { captcha_token: captchaToken.trim() }
+          : undefined;
+      const userData = await login(identifier.trim(), password, extra);
       routeAfterAuth(userData);
     } catch (err) {
       const msg =
         err?.response?.data?.detail ||
-        "Invalid credentials. Please check your email, phone, username, or password.";
+        "Invalid credentials. Please check your email, username, or password.";
       setError(msg);
+      if (captchaEnabled) {
+        setCaptchaToken("");
+        setCaptchaResetKey((k) => k + 1);
+      }
     } finally {
       setLoading(false);
     }
   };
-
-  const handleGoogleCredential = useCallback(
-    async (idToken, nonce) => {
-      setError("");
-      setLoading(true);
-      try {
-        const userData = await loginWithGoogle(idToken, nonce);
-        routeAfterAuth(userData);
-      } catch (err) {
-        const data = err?.response?.data;
-        setError(
-          data?.detail || "Google sign-in failed. Please try again or sign in with password."
-        );
-      } finally {
-        setLoading(false);
-      }
-    },
-    [loginWithGoogle, routeAfterAuth]
-  );
-
-  const handleGoogleError = useCallback((err) => {
-    if (typeof err === "string") {
-      setError(err);
-    } else {
-      setError(err?.response?.data?.detail || "Google sign-in failed.");
-    }
-  }, []);
-
-  const showGoogle =
-    Boolean(onboardingCfg?.channels?.google_oauth) && Boolean(onboardingCfg?.google_client_id);
 
   return (
     <div className="kn-auth-shell">
@@ -119,7 +114,7 @@ const Login = () => {
             </div>
             <div className="kn-auth-highlight">
               <span className="kn-auth-highlight-dot" />
-              <span>Sign in with verified Email, Phone, Username, or Google</span>
+              <span>Sign in with Email + password or staff username</span>
             </div>
             <div className="kn-auth-highlight">
               <span className="kn-auth-highlight-dot" />
@@ -129,7 +124,7 @@ const Login = () => {
         </div>
 
         <div className="kn-auth-brand-foot">
-          <span>© {new Date().getFullYear()} Kanakku SaaS</span>
+          <span>© 2026 KANAKKU</span>
           <span>Secure JWT &amp; RBAC Protected</span>
         </div>
       </aside>
@@ -145,14 +140,14 @@ const Login = () => {
 
           <form onSubmit={handleSubmit} className="kn-auth-form">
             <div className="kn-field">
-              <label htmlFor="login-identifier">Email, Phone, or Username</label>
+              <label htmlFor="login-identifier">Email or Username</label>
               <div className="kn-input-wrap">
                 <User className="kn-input-icon" size={18} />
                 <input
                   id="login-identifier"
                   type="text"
                   autoComplete="username"
-                  placeholder="owner@shop.in or 9876543210"
+                  placeholder="owner@shop.in or username"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   required
@@ -176,29 +171,30 @@ const Login = () => {
               </div>
             </div>
 
+            {captchaEnabled && (
+              <CaptchaWidget
+                enabled={captchaEnabled}
+                provider={onboardingCfg?.captcha?.provider}
+                siteKey={captchaSiteKey}
+                resetTrigger={captchaResetKey}
+                onTokenChange={setCaptchaToken}
+              />
+            )}
+
             <div className="kn-auth-links">
               <Link to="/forgot-password">Forgot password?</Link>
               <Link to="/super-admin/login">Platform Admin</Link>
             </div>
 
-            <button type="submit" className="kn-auth-submit" disabled={loading}>
+            <button
+              type="submit"
+              className="kn-auth-submit"
+              disabled={loading || (captchaEnabled && !captchaConfigured)}
+            >
               <span>{loading ? "Signing in..." : "Sign In"}</span>
               <ArrowRight size={17} />
             </button>
           </form>
-
-          {showGoogle && (
-            <>
-              <div className="kn-auth-divider">or</div>
-              <GoogleSignInButton
-                clientId={onboardingCfg.google_client_id}
-                flow="login"
-                onCredential={handleGoogleCredential}
-                onError={handleGoogleError}
-                disabled={loading}
-              />
-            </>
-          )}
 
           <div className="kn-auth-foot">
             New to Kanakku? <Link to="/register">Create a free shop account</Link>

@@ -4,6 +4,7 @@ import {
   Activity,
   CreditCard,
   FileClock,
+  KeyRound,
   LayoutDashboard,
   LifeBuoy,
   LogOut,
@@ -25,6 +26,7 @@ const NAV_ITEMS = [
   { to: "/super-admin/shops", label: "Shops Directory", icon: Store },
   { to: "/super-admin/plans", label: "Plans & Matrix", icon: CreditCard },
   { to: "/super-admin/support", label: "Support Queue", icon: LifeBuoy },
+  { to: "/super-admin/recovery", label: "Recovery Queue", icon: KeyRound },
   { to: "/super-admin/audit", label: "Audit Trail", icon: FileClock },
   { to: "/super-admin/settings", label: "Platform Settings", icon: Settings },
 ];
@@ -86,7 +88,7 @@ const AdminLayout = () => {
               gap: "0.45rem",
             }}
           >
-            <Activity size={14} color="#10b981" />
+            <Activity size={14} color="#D5A642" />
             <span>Kanakku Control Plane</span>
           </div>
           <button

@@ -351,6 +351,43 @@ class IdentityAndMultiLoginTests(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
         self.assertEqual(resp.data["database_available"], False)
 
+    @patch("accounts.views.record_platform_audit")
+    @patch("accounts.services.identity.StoreMembership.objects")
+    def test_login_returns_503_and_does_not_issue_tokens_when_mongodb_unavailable(
+        self, mock_membership_qs, _mock_audit
+    ):
+        user = User.objects.create_user(
+            username="usr_login_mongo_down",
+            email="login_down@shop.com",
+            password="StrongPass!987",
+        )
+        UserIdentity.objects.create(
+            user=user,
+            email="login_down@shop.com",
+            email_verified=True,
+            allow_unverified_email_login=True,
+        )
+        mock_membership_qs.side_effect = ServerSelectionTimeoutError(
+            "mongodb+srv://secret_user:secret_pass@cluster0.internal:27017 timeout"
+        )
+
+        with self.assertLogs("accounts.services.identity", level="ERROR"):
+            resp = self.client.post(
+                "/api/auth/login/",
+                {"email": "login_down@shop.com", "password": "StrongPass!987"},
+                format="json",
+            )
+
+        self.assertEqual(resp.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        body = resp.json()
+        self.assertEqual(body["code"], "DATABASE_UNAVAILABLE")
+        self.assertFalse(body["database_available"])
+        self.assertNotIn("access", body)
+        self.assertNotIn("refresh", body)
+        self.assertNotIn("secret_pass", str(body))
+        self.assertNotIn("cluster0", str(body))
+        self.assertNotIn("ServerSelectionTimeoutError", str(body))
+
 
 class PasswordRecoveryTests(APITestCase):
     def setUp(self):

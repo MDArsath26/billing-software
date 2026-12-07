@@ -13,6 +13,7 @@ from bson import ObjectId
 from bson.errors import InvalidId
 from django.contrib.auth import get_user_model
 from django.db import connection, transaction
+from django.db.models import Q
 from mongoengine.connection import ConnectionFailure, get_db
 from mongoengine.errors import NotUniqueError, OperationError, ValidationError
 from pymongo.errors import PyMongoError
@@ -20,13 +21,22 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.models import StoreMembership, StoreProfile, SupportRequest
+from accounts.models import StoreMembership, StoreProfile, SupportRequest, UserIdentity
 from accounts.permissions import IsPlatformSuperAdmin
+from accounts.services.bot_protection import get_public_captcha_config
 from accounts.services.google_oauth import is_google_oauth_configured
 from accounts.services.notifications import (
     is_email_delivery_configured,
     is_sms_delivery_configured,
     notify_store_owner,
+)
+from accounts.services.recovery import (
+    RecoveryServiceError,
+    approve_recovery_request,
+    get_admin_recovery_request_detail,
+    list_admin_recovery_requests,
+    reject_recovery_request,
+    review_recovery_request,
 )
 from config.audit_logger import record_platform_audit
 from config.middleware import invalidate_maintenance_cache
@@ -92,15 +102,24 @@ def _get_owner_info(store_id: str, profile: StoreProfile | None = None) -> dict:
             owner_user = None
 
     full_name = ""
+    identity = None
     if owner_user:
         full_name = f"{owner_user.first_name} {owner_user.last_name}".strip() or owner_user.username
+        identity = UserIdentity.objects.filter(user=owner_user).first()
 
     return {
         "user_id": str(owner_user.id) if owner_user else (membership.user_id if membership else None),
         "name": full_name or (profile.trade_name if profile else ""),
         "username": owner_user.username if owner_user else "",
-        "email": (owner_user.email if owner_user else "") or (profile.email if profile else ""),
-        "phone": profile.phone if profile else "",
+        "email": (
+            (identity.email if identity else None)
+            or (owner_user.email if owner_user else "")
+            or (profile.email if profile else "")
+        ),
+        "phone": (identity.phone if identity else None) or (profile.phone if profile else ""),
+        "email_verified": bool(identity.email_verified) if identity else False,
+        "phone_verified": bool(identity.phone_verified) if identity else False,
+        "registration_policy": getattr(identity, "registration_policy", "LEGACY") if identity else "LEGACY",
     }
 
 
@@ -129,6 +148,9 @@ def _serialize_store_summary(store: Store, plan_map: dict | None = None) -> dict
         "owner_name": owner["name"],
         "owner_email": owner["email"],
         "owner_phone": owner["phone"],
+        "owner_email_verified": owner["email_verified"],
+        "owner_phone_verified": owner["phone_verified"],
+        "owner_registration_policy": owner["registration_policy"],
         "city": profile.city if profile else "",
         "currency": store.currency,
         "time_zone": store.time_zone,
@@ -464,12 +486,16 @@ class AdminShopListAPIView(APIView):
             for p in profile_matches:
                 matched_store_ids.add(p.store_id)
 
-            user_ids = [
+            user_ids = {
                 str(u.id)
                 for u in User.objects.filter(email__icontains=search).only("id")[:50]
-            ]
+            }
+            for uid in UserIdentity.objects.filter(
+                Q(email__icontains=search) | Q(phone__icontains=search)
+            ).values_list("user_id", flat=True)[:50]:
+                user_ids.add(str(uid))
             if user_ids:
-                for m in StoreMembership.objects(user_id__in=user_ids).only("store_id"):
+                for m in StoreMembership.objects(user_id__in=list(user_ids)).only("store_id"):
                     matched_store_ids.add(m.store_id)
 
             or_clauses = [
@@ -1052,6 +1078,7 @@ class AdminPlatformSettingsAPIView(APIView):
 
     @staticmethod
     def _serialize(cfg: PlatformConfig) -> dict:
+        captcha_cfg = get_public_captcha_config()
         return {
             "platform_name": cfg.platform_name,
             "support_email": cfg.support_email,
@@ -1063,6 +1090,9 @@ class AdminPlatformSettingsAPIView(APIView):
                 "email_otp": is_email_delivery_configured(),
                 "phone_otp": is_sms_delivery_configured(),
                 "google_oauth": is_google_oauth_configured(),
+                "captcha_enabled": captcha_cfg["enabled"],
+                "captcha_configured": captcha_cfg["configured"],
+                "captcha_provider": captcha_cfg["provider"],
             },
             "updated_at": cfg.updated_at.isoformat() if cfg.updated_at else None,
             "updated_by": cfg.updated_by,
@@ -1222,3 +1252,101 @@ class AdminSupportRequestResolveAPIView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+class AdminRecoveryRequestListAPIView(APIView):
+    """Super Admin queue of unverified-account support-assisted recovery requests."""
+
+    permission_classes = [IsPlatformSuperAdmin]
+
+    def get(self, request):
+        try:
+            page = int(request.query_params.get("page", 1))
+        except (TypeError, ValueError):
+            page = 1
+        try:
+            page_size = int(request.query_params.get("page_size", 20))
+        except (TypeError, ValueError):
+            page_size = 20
+
+        payload = list_admin_recovery_requests(
+            status_filter=request.query_params.get("status") or "ALL",
+            search=request.query_params.get("search") or "",
+            page=page,
+            page_size=page_size,
+        )
+        return Response(payload, status=status.HTTP_200_OK)
+
+
+class AdminRecoveryRequestDetailAPIView(APIView):
+    """Inspect a support-assisted recovery request and linked shop verification context."""
+
+    permission_classes = [IsPlatformSuperAdmin]
+
+    def get(self, request, request_id):
+        try:
+            payload = get_admin_recovery_request_detail(int(request_id))
+            return Response(payload, status=status.HTTP_200_OK)
+        except RecoveryServiceError as exc:
+            return Response(exc.payload, status=exc.status_code)
+
+
+class AdminRecoveryRequestReviewAPIView(APIView):
+    """Record manual identity verification evidence before approval or rejection."""
+
+    permission_classes = [IsPlatformSuperAdmin]
+
+    def post(self, request, request_id):
+        data = request.data if isinstance(request.data, dict) else {}
+        try:
+            payload = review_recovery_request(
+                request_id=int(request_id),
+                admin_user=request.user,
+                verification_notes=data.get("verification_notes") or "",
+                evidence_checklist=data.get("evidence_checklist"),
+                request=request,
+            )
+            return Response(payload, status=status.HTTP_200_OK)
+        except RecoveryServiceError as exc:
+            return Response(exc.payload, status=exc.status_code)
+
+
+class AdminRecoveryRequestApproveAPIView(APIView):
+    """Approve manual verification and issue a one-time short-lived out-of-band token."""
+
+    permission_classes = [IsPlatformSuperAdmin]
+
+    def post(self, request, request_id):
+        data = request.data if isinstance(request.data, dict) else {}
+        try:
+            payload = approve_recovery_request(
+                request_id=int(request_id),
+                admin_user=request.user,
+                verification_notes=data.get("verification_notes") or "",
+                evidence_checklist=data.get("evidence_checklist"),
+                request=request,
+            )
+            resp = Response(payload, status=status.HTTP_200_OK)
+            resp["Cache-Control"] = "no-store"
+            return resp
+        except RecoveryServiceError as exc:
+            return Response(exc.payload, status=exc.status_code)
+
+
+class AdminRecoveryRequestRejectAPIView(APIView):
+    """Reject a support-assisted recovery request with an auditable reason."""
+
+    permission_classes = [IsPlatformSuperAdmin]
+
+    def post(self, request, request_id):
+        data = request.data if isinstance(request.data, dict) else {}
+        try:
+            payload = reject_recovery_request(
+                request_id=int(request_id),
+                admin_user=request.user,
+                rejection_reason=data.get("rejection_reason") or data.get("reason") or "",
+                request=request,
+            )
+            return Response(payload, status=status.HTTP_200_OK)
+        except RecoveryServiceError as exc:
+            return Response(exc.payload, status=exc.status_code)
