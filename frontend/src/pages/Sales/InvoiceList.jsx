@@ -64,7 +64,7 @@ const InvoiceList = () => {
           </p>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             className={`btn ${tab === "invoices" ? "btn-primary" : "btn-secondary"}`}
@@ -105,7 +105,7 @@ const InvoiceList = () => {
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              style={{ width: "auto", minWidth: "180px" }}
+              className="kn-filter-select"
             >
               <option value="ALL">All Statuses</option>
               <option value="COMPLETED">Completed</option>

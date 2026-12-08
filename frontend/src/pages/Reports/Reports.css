@@ -1,27 +1,55 @@
 .report-tabs {
     display: flex;
-    gap: 1rem;
+    gap: 0.5rem;
     border-bottom: 1px solid #e2e8f0;
     margin-bottom: 1.5rem;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
 }
 
-.tab-btn {
+.report-tabs .tab-btn {
     padding: 0.75rem 1rem;
     border: none;
     background: none;
+    width: auto;
     font-size: 0.95rem;
     font-weight: 500;
     color: #64748b;
     cursor: pointer;
     border-bottom: 2px solid transparent;
     transition: all 0.2s;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
-.tab-btn:hover {
+.kn-report-date-range {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    background: #ffffff;
+    padding: 0.45rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    max-width: 100%;
+}
+
+@media (max-width: 639px) {
+    .h-80 {
+        height: 15rem;
+    }
+
+    .kn-report-date-range {
+        width: 100%;
+        justify-content: space-between;
+    }
+}
+
+.report-tabs .tab-btn:hover {
     color: #1e293b;
 }
 
-.tab-btn.active {
+.report-tabs .tab-btn.active {
     color: #2563eb;
     border-bottom-color: #2563eb;
 }

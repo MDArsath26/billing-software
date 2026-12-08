@@ -77,6 +77,18 @@ const Layout = () => {
     }
   };
 
+  useEffect(() => {
+    if (!isSidebarOpen && !notifOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setIsSidebarOpen(false);
+        setNotifOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isSidebarOpen, notifOpen]);
+
   const pageTitle =
     ROUTE_TITLES.find((r) => location.pathname.startsWith(r.prefix))?.title || "Kanakku Retail";
 
@@ -91,7 +103,9 @@ const Layout = () => {
               type="button"
               onClick={() => setIsSidebarOpen((prev) => !prev)}
               className="menu-btn"
-              aria-label="Open menu"
+              aria-label="Toggle navigation menu"
+              aria-expanded={isSidebarOpen}
+              aria-controls="kn-owner-sidebar"
             >
               <Menu size={22} />
             </button>
@@ -103,7 +117,7 @@ const Layout = () => {
               <select
                 value={user.active_store_id || ""}
                 onChange={(e) => switchStore(e.target.value)}
-                style={{ width: "auto", padding: "0.35rem 0.6rem", fontSize: "0.8rem" }}
+                className="kn-store-select"
                 aria-label="Switch active shop"
               >
                 {user.stores.map((s) => (

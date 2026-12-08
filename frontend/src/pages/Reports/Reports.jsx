@@ -355,9 +355,9 @@ const Reports = () => {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2 items-center">
+        <div className="flex flex-wrap gap-2 items-center w-full sm:w-auto">
           {activeTab !== "inventory" && (
-            <div className="flex gap-2 items-center bg-white p-2 rounded border">
+            <div className="kn-report-date-range">
               <Calendar size={16} className="text-gray-500" />
               <input
                 type="date"

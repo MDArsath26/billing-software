@@ -131,6 +131,13 @@ const Login = () => {
 
       <main className="kn-auth-form-pane">
         <div className="kn-auth-card">
+          <div className="kn-auth-mobile-bar">
+            <KanakkuLogo dark={false} subtitle="" />
+            <Link to="/" className="kn-auth-mobile-home">
+              <ArrowLeft size={14} />
+              <span>Home</span>
+            </Link>
+          </div>
           <div className="kn-auth-header">
             <h2>Sign in to Kanakku</h2>
             <p>Access your Shop Owner &amp; POS workspace</p>
