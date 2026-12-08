@@ -118,6 +118,35 @@
     color: #111827;
 }
 
+.kn-pos-item-thumb {
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    object-fit: cover;
+    border: 1px solid #e2e8f0;
+    flex-shrink: 0;
+}
+
+.shrink-0 {
+    flex-shrink: 0;
+}
+
+.min-w-0 {
+    min-width: 0;
+}
+
+@media (max-width: 640px) {
+    .invoice-items-table th,
+    .invoice-items-table td {
+        padding: 0.55rem 0.5rem;
+    }
+
+    .dropdown-item {
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+}
+
 .input-wrapper input::placeholder {
     color: #9ca3af;
 }

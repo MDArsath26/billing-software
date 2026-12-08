@@ -1,14 +1,13 @@
 import React, { useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, FileText, Folder, Plus, Trash2 } from "lucide-react";
+import { Check, Edit2, Folder, Plus, Trash2, X } from "lucide-react";
 import api from "../../services/api";
 
 const CategoryManagement = () => {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [newCategory, setNewCategory] = useState("");
-  const [expandedCategories, setExpandedCategories] = useState({});
-  const [subcategories, setSubcategories] = useState({});
-  const [newSubCategory, setNewSubCategory] = useState({});
+  const [editingId, setEditingId] = useState(null);
+  const [editingName, setEditingName] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -16,7 +15,7 @@ const CategoryManagement = () => {
     api
       .get("/api/products/categories/")
       .then((res) => {
-        if (active) setCategories(res.data);
+        if (active) setCategories(res.data || []);
       })
       .catch(() => {
         if (active) setError("Failed to load categories.");
@@ -29,31 +28,13 @@ const CategoryManagement = () => {
     };
   }, []);
 
-  const fetchSubCategories = async (categoryId) => {
-    try {
-      const response = await api.get(`/api/products/subcategories/?category_id=${categoryId}`);
-      setSubcategories((prev) => ({ ...prev, [categoryId]: response.data }));
-    } catch {
-      setError("Failed to load subcategories.");
-    }
-  };
-
-  const toggleCategory = (categoryId) => {
-    setExpandedCategories((prev) => {
-      const isExpanded = !prev[categoryId];
-      if (isExpanded && !subcategories[categoryId]) {
-        fetchSubCategories(categoryId);
-      }
-      return { ...prev, [categoryId]: isExpanded };
-    });
-  };
-
   const handleAddCategory = async (e) => {
     e.preventDefault();
-    if (!newCategory.trim()) return;
+    const trimmed = newCategory.trim();
+    if (!trimmed) return;
     setError("");
     try {
-      const response = await api.post("/api/products/categories/", { name: newCategory.trim() });
+      const response = await api.post("/api/products/categories/", { name: trimmed });
       setCategories((prev) => [response.data, ...prev]);
       setNewCategory("");
     } catch (err) {
@@ -61,8 +42,36 @@ const CategoryManagement = () => {
     }
   };
 
+  const startEdit = (category) => {
+    setError("");
+    setEditingId(category.id);
+    setEditingName(category.name);
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditingName("");
+  };
+
+  const handleSaveEdit = async (e, id) => {
+    e.preventDefault();
+    const trimmed = editingName.trim();
+    if (!trimmed) {
+      setError("Category name cannot be empty.");
+      return;
+    }
+    setError("");
+    try {
+      const response = await api.put(`/api/products/categories/${id}/`, { name: trimmed });
+      setCategories((prev) => prev.map((c) => (c.id === id ? response.data : c)));
+      cancelEdit();
+    } catch (err) {
+      setError(err.response?.data?.name?.[0] || "Failed to rename category.");
+    }
+  };
+
   const handleDeleteCategory = async (id) => {
-    if (!window.confirm("Are you sure? This will delete the category.")) return;
+    if (!window.confirm("Delete this category? Categories containing items cannot be deleted.")) return;
     setError("");
     try {
       await api.delete(`/api/products/categories/${id}/`);
@@ -70,58 +79,30 @@ const CategoryManagement = () => {
     } catch (err) {
       setError(
         err.response?.data?.detail ||
-          "Failed to delete category. It may contain products or subcategories."
+          "Cannot delete this category because items still reference it. Reassign those items first."
       );
-    }
-  };
-
-  const handleAddSubCategory = async (e, categoryId) => {
-    e.preventDefault();
-    const name = newSubCategory[categoryId];
-    if (!name?.trim()) return;
-    setError("");
-    try {
-      const response = await api.post("/api/products/subcategories/", {
-        name: name.trim(),
-        category_id: categoryId,
-      });
-      setSubcategories((prev) => ({
-        ...prev,
-        [categoryId]: [...(prev[categoryId] || []), response.data],
-      }));
-      setNewSubCategory((prev) => ({ ...prev, [categoryId]: "" }));
-    } catch (err) {
-      setError(err.response?.data?.name?.[0] || "Failed to add subcategory.");
-    }
-  };
-
-  const handleDeleteSubCategory = async (subId, categoryId) => {
-    if (!window.confirm("Are you sure?")) return;
-    setError("");
-    try {
-      await api.delete(`/api/products/subcategories/${subId}/`);
-      setSubcategories((prev) => ({
-        ...prev,
-        [categoryId]: (prev[categoryId] || []).filter((s) => s.id !== subId),
-      }));
-    } catch (err) {
-      setError(err.response?.data?.detail || "Failed to delete subcategory.");
     }
   };
 
   return (
     <div className="category-manager">
-      <h2 className="text-xl font-semibold mb-4">Categories &amp; Subcategories</h2>
+      <div className="mb-4">
+        <h2 className="text-xl font-semibold">Categories</h2>
+        <p className="text-sm text-gray-500">
+          Add, rename, or remove categories used directly when adding items (e.g. Western, Umbrella).
+        </p>
+      </div>
       {error && <div className="kn-alert kn-alert--error">{error}</div>}
 
-      <form onSubmit={handleAddCategory} className="flex gap-2 mb-6">
+      <form onSubmit={handleAddCategory} className="flex gap-2 mb-6 flex-wrap">
         <input
           type="text"
-          placeholder="New Category Name"
+          placeholder="New Category Name (e.g. Western)"
           value={newCategory}
           onChange={(e) => setNewCategory(e.target.value)}
+          style={{ flex: 1, minWidth: "200px" }}
         />
-        <button type="submit" className="btn btn-primary whitespace-nowrap">
+        <button type="submit" className="btn btn-gold whitespace-nowrap">
           <Plus size={18} />
           <span>Add Category</span>
         </button>
@@ -129,74 +110,65 @@ const CategoryManagement = () => {
 
       <div className="space-y-2">
         {categories.map((category) => (
-          <div key={category.id} className="border rounded bg-white">
-            <div className="flex items-center justify-between p-3 bg-gray-50">
-              <div
-                className="flex items-center gap-2 cursor-pointer select-none"
-                onClick={() => toggleCategory(category.id)}
+          <div
+            key={category.id}
+            className="flex items-center justify-between gap-2 p-3 border rounded bg-white"
+          >
+            {editingId === category.id ? (
+              <form
+                onSubmit={(e) => handleSaveEdit(e, category.id)}
+                className="flex items-center gap-2 flex-1"
               >
-                {expandedCategories[category.id] ? (
-                  <ChevronDown size={18} />
-                ) : (
-                  <ChevronRight size={18} />
-                )}
-                <Folder size={18} className="text-blue-600" />
-                <span className="font-medium">{category.name}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleDeleteCategory(category.id)}
-                className="btn-icon btn-icon-danger"
-              >
-                <Trash2 size={16} />
-              </button>
-            </div>
-
-            {expandedCategories[category.id] && (
-              <div className="p-3 pl-8 border-t">
-                <ul className="space-y-2 mb-3">
-                  {subcategories[category.id]?.map((sub) => (
-                    <li key={sub.id} className="flex items-center justify-between text-sm">
-                      <div className="flex items-center gap-2">
-                        <FileText size={16} className="text-gray-400" />
-                        <span>{sub.name}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteSubCategory(sub.id, category.id)}
-                        className="btn-icon btn-icon-danger"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </li>
-                  ))}
-                  {subcategories[category.id]?.length === 0 && (
-                    <li className="text-gray-400 text-sm">No subcategories</li>
-                  )}
-                </ul>
-
-                <form
-                  onSubmit={(e) => handleAddSubCategory(e, category.id)}
-                  className="flex gap-2"
+                <input
+                  type="text"
+                  value={editingName}
+                  onChange={(e) => setEditingName(e.target.value)}
+                  autoFocus
+                />
+                <button type="submit" className="btn btn-primary btn-sm" title="Save">
+                  <Check size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={cancelEdit}
+                  className="btn btn-secondary btn-sm"
+                  title="Cancel"
                 >
-                  <input
-                    type="text"
-                    placeholder="Add subcategory..."
-                    value={newSubCategory[category.id] || ""}
-                    onChange={(e) =>
-                      setNewSubCategory({ ...newSubCategory, [category.id]: e.target.value })
-                    }
-                  />
-                  <button type="submit" className="btn btn-sm btn-secondary">
-                    <Plus size={14} />
+                  <X size={15} />
+                </button>
+              </form>
+            ) : (
+              <>
+                <div className="flex items-center gap-2 min-w-0">
+                  <Folder size={18} className="text-blue-600" />
+                  <span className="font-medium">{category.name}</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => startEdit(category)}
+                    className="btn-icon"
+                    title="Rename category"
+                    aria-label={`Rename ${category.name}`}
+                  >
+                    <Edit2 size={15} />
                   </button>
-                </form>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCategory(category.id)}
+                    className="btn-icon btn-icon-danger"
+                    title="Delete category"
+                    aria-label={`Delete ${category.name}`}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              </>
             )}
           </div>
         ))}
 
-        {loading && <div>Loading...</div>}
+        {loading && <div className="text-sm text-gray-500">Loading categories...</div>}
         {!loading && categories.length === 0 && (
           <div className="text-gray-500 text-center py-4">No categories found.</div>
         )}

@@ -61,15 +61,15 @@ const ProductList = () => {
     <div className="page-container">
       <div className="page-header flex-wrap gap-3">
         <div>
-          <h1>Products &amp; Clothing Variants</h1>
+          <h1>Items &amp; Products</h1>
           <p className="text-sm text-gray-500">
-            Manage retail SKUs, GST rates, and size/colour variants
+            Organize items by category, manage stock, and sell fast at POS
           </p>
         </div>
         {canEdit && (
-          <Link to="/products/new" className="btn btn-primary">
+          <Link to="/products/new" className="btn btn-gold">
             <Plus size={18} />
-            <span>Add Product</span>
+            <span>Add Item</span>
           </Link>
         )}
       </div>
@@ -123,11 +123,26 @@ const ProductList = () => {
                   filteredProducts.map((product) => (
                     <tr key={product.id}>
                       <td>
-                        <div className="font-medium">{product.name}</div>
-                        <div className="text-xs text-gray-500">
-                          {[product.category_name, product.subcategory_name]
-                            .filter(Boolean)
-                            .join(" › ") || "Uncategorized"}
+                        <div className="flex items-center gap-3">
+                          {product.image_url ? (
+                            <img
+                              src={product.image_url}
+                              alt={product.name}
+                              className="kn-product-thumb"
+                            />
+                          ) : (
+                            <div className="kn-product-thumb kn-product-thumb--placeholder">
+                              {product.name?.slice(0, 2).toUpperCase() || "IT"}
+                            </div>
+                          )}
+                          <div>
+                            <div className="font-medium">{product.name}</div>
+                            <div className="text-xs text-gray-500">
+                              {[product.category_name, product.subcategory_name]
+                                .filter(Boolean)
+                                .join(" › ") || "Uncategorized"}
+                            </div>
+                          </div>
                         </div>
                       </td>
                       <td className="tabular-nums">{product.sku}</td>

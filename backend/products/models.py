@@ -50,13 +50,14 @@ class Product(TenantScopedDocument):
     category = ReferenceField(Category, required=False)
     subcategory = ReferenceField(SubCategory, required=False)
 
-    cost_price = DecimalField(required=True, precision=2, min_value=0)
+    cost_price = DecimalField(default=0, precision=2, min_value=0)
     selling_price = DecimalField(required=True, precision=2, min_value=0)
 
     gst_rate = DecimalField(default=0, precision=2, min_value=0)
     stock_qty = IntField(default=0, min_value=0)
     low_stock_threshold = IntField(default=5, min_value=0)
     has_variants = BooleanField(default=False)
+    image_url = StringField(default="", max_length=750000)
 
     is_active = BooleanField(default=True)
     created_at = DateTimeField(default=datetime.utcnow)
