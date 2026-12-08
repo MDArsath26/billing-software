@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Ban, Layers, Printer, RotateCcw, Save, Search, Trash2, X } from "lucide-react";
 import { useReactToPrint } from "react-to-print";
+import QuantityStepper from "../../components/QuantityStepper/QuantityStepper";
 import { useAuth } from "../../context/AuthContext";
 import api from "../../services/api";
 import InvoicePrint from "./InvoicePrint";
@@ -62,9 +63,7 @@ const InvoiceForm = () => {
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
 
   const [categories, setCategories] = useState([]);
-  const [subcategories, setSubcategories] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
-  const [selectedSubCategory, setSelectedSubCategory] = useState(null);
 
   // Clothing Variant Picker Modal
   const [variantPickerProduct, setVariantPickerProduct] = useState(null);
@@ -186,35 +185,20 @@ const InvoiceForm = () => {
   }, [isEditMode, fetchInvoiceDetail]);
 
   useEffect(() => {
-    if (selectedCategory) {
-      api
-        .get(`/api/products/subcategories/?category_id=${selectedCategory}`)
-        .then((res) => setSubcategories(res.data))
-        .catch(() => setSubcategories([]));
-    } else {
-      setSubcategories([]);
-    }
-    setSelectedSubCategory(null);
-  }, [selectedCategory]);
-
-  useEffect(() => {
     let results = products;
     if (selectedCategory) {
       results = results.filter((p) => p.category_id === selectedCategory);
-    }
-    if (selectedSubCategory) {
-      results = results.filter((p) => p.subcategory_id === selectedSubCategory);
     }
     if (searchTerm.length > 0) {
       const q = searchTerm.toLowerCase();
       results = results.filter(
         (p) =>
           p.name.toLowerCase().includes(q) ||
-          p.sku.toLowerCase().includes(q) ||
+          (p.sku && p.sku.toLowerCase().includes(q)) ||
           (p.barcode && p.barcode.toLowerCase().includes(q)) ||
           (p.variants || []).some(
             (v) =>
-              v.sku.toLowerCase().includes(q) ||
+              (v.sku && v.sku.toLowerCase().includes(q)) ||
               (v.barcode && v.barcode.toLowerCase().includes(q))
           )
       );
@@ -222,20 +206,49 @@ const InvoiceForm = () => {
       results = results.slice(0, 6);
     }
     setSearchResults(results);
-  }, [searchTerm, products, selectedCategory, selectedSubCategory]);
+  }, [searchTerm, products, selectedCategory]);
 
-  const addResolvedItemToCart = (product, variant = null) => {
+  const getAvailableStock = useCallback(
+    (productId, variantId = null) => {
+      const prod = products.find((p) => p.id === productId);
+      if (!prod) return null;
+      if (variantId) {
+        const variant = (prod.variants || []).find((v) => v.id === variantId);
+        return variant ? Math.max(0, Number(variant.stock_qty || 0)) : 0;
+      }
+      return Math.max(0, Number(prod.stock_qty || 0));
+    },
+    [products]
+  );
+
+  const setProductCartQuantity = (product, variant, targetQty) => {
     const unitPrice = parseFloat(variant ? variant.selling_price : product.selling_price);
     const sku = variant ? variant.sku : product.sku;
     const variantLabel = variant ? [variant.size, variant.colour].filter(Boolean).join(" / ") : "";
     const variantId = variant ? variant.id : null;
+    const availableStock = Math.max(
+      0,
+      Number(variant ? variant.stock_qty : product.stock_qty) || 0
+    );
+
+    const clampedQty = Math.max(0, Math.min(availableStock, Math.trunc(Number(targetQty) || 0)));
+    if (Number(targetQty) > availableStock) {
+      setError(`Only ${availableStock} unit(s) of ${product.name} available in stock.`);
+    } else {
+      setError("");
+    }
 
     const existingIdx = formData.items.findIndex(
       (item) => item.product_id === product.id && (item.variant_id || null) === variantId
     );
-    const newItems = [...formData.items];
-    if (existingIdx >= 0) {
-      newItems[existingIdx] = { ...newItems[existingIdx], qty: Number(newItems[existingIdx].qty) + 1 };
+    let newItems = [...formData.items];
+
+    if (clampedQty <= 0) {
+      if (existingIdx >= 0) {
+        newItems = newItems.filter((_, i) => i !== existingIdx);
+      }
+    } else if (existingIdx >= 0) {
+      newItems[existingIdx] = { ...newItems[existingIdx], qty: clampedQty };
     } else {
       newItems.push({
         product_id: product.id,
@@ -243,7 +256,7 @@ const InvoiceForm = () => {
         variant_label: variantLabel,
         name: product.name,
         sku,
-        qty: 1,
+        qty: clampedQty,
         unit_price: unitPrice,
         gst_rate: parseFloat(product.gst_rate) || 0,
       });
@@ -256,6 +269,29 @@ const InvoiceForm = () => {
       formData.tax_inclusive
     );
     setFormData((prev) => ({ ...prev, ...calculated }));
+  };
+
+  const addResolvedItemToCart = (product, variant = null) => {
+    const variantId = variant ? variant.id : null;
+    const availableStock = Math.max(
+      0,
+      Number(variant ? variant.stock_qty : product.stock_qty) || 0
+    );
+    if (availableStock <= 0) {
+      setError(`${product.name} is currently out of stock.`);
+      return;
+    }
+
+    const existing = formData.items.find(
+      (item) => item.product_id === product.id && (item.variant_id || null) === variantId
+    );
+    const currentQty = existing ? Number(existing.qty) : 0;
+    if (currentQty >= availableStock) {
+      setError(`Only ${availableStock} unit(s) of ${product.name} available in stock.`);
+      return;
+    }
+
+    setProductCartQuantity(product, variant, currentQty + 1);
     setSearchTerm("");
     setVariantPickerProduct(null);
   };
@@ -304,8 +340,27 @@ const InvoiceForm = () => {
   };
 
   const updateItemQty = (index, value) => {
+    const target = formData.items[index];
+    if (!target) return;
+    const parsed = parseInt(value, 10);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      removeItem(index);
+      return;
+    }
+    const availableStock = getAvailableStock(target.product_id, target.variant_id || null);
+    let nextQty = parsed;
+    if (availableStock !== null && nextQty > availableStock) {
+      nextQty = availableStock;
+      setError(`Only ${availableStock} unit(s) of ${target.name} available in stock.`);
+    } else {
+      setError("");
+    }
+    if (nextQty <= 0) {
+      removeItem(index);
+      return;
+    }
     const newItems = formData.items.map((it, i) =>
-      i === index ? { ...it, qty: Math.max(1, parseInt(value, 10) || 1) } : it
+      i === index ? { ...it, qty: nextQty } : it
     );
     const calculated = calculateTotals(
       newItems,
@@ -551,32 +606,6 @@ const InvoiceForm = () => {
                     </button>
                   ))}
                 </div>
-
-                {selectedCategory && subcategories.length > 0 && (
-                  <div className="flex gap-2 overflow-x-auto mt-2">
-                    <button
-                      type="button"
-                      className={`btn btn-sm ${
-                        !selectedSubCategory ? "btn-primary" : "btn-secondary"
-                      }`}
-                      onClick={() => setSelectedSubCategory(null)}
-                    >
-                      All
-                    </button>
-                    {subcategories.map((sub) => (
-                      <button
-                        key={sub.id}
-                        type="button"
-                        className={`btn btn-sm ${
-                          selectedSubCategory === sub.id ? "btn-primary" : "btn-secondary"
-                        }`}
-                        onClick={() => setSelectedSubCategory(sub.id)}
-                      >
-                        {sub.name}
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
 
               <label>Scan Barcode or Search Product / SKU</label>
@@ -603,28 +632,72 @@ const InvoiceForm = () => {
 
               {searchResults.length > 0 && (
                 <div className="product-search-dropdown">
-                  {searchResults.map((product) => (
-                    <div
-                      key={product.id}
-                      className="dropdown-item flex justify-between items-center"
-                      onClick={() => handleSelectProduct(product)}
-                    >
-                      <div>
-                        <div className="font-semibold">
-                          {product.name}{" "}
-                          {product.has_variants && product.variants?.length > 0 && (
-                            <span className="kn-pill kn-pill--info">
-                              <Layers size={11} /> {product.variants.length} sizes
-                            </span>
+                  {searchResults.map((product) => {
+                    const isVariantProduct =
+                      product.has_variants && product.variants?.length > 0;
+                    const cartMatch = !isVariantProduct
+                      ? formData.items.find(
+                          (it) => it.product_id === product.id && !it.variant_id
+                        )
+                      : null;
+                    const inCartQty = cartMatch ? Number(cartMatch.qty) : 0;
+
+                    return (
+                      <div
+                        key={product.id}
+                        className="dropdown-item flex justify-between items-center gap-3"
+                        onClick={() => handleSelectProduct(product)}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          {product.image_url && (
+                            <img
+                              src={product.image_url}
+                              alt={product.name}
+                              className="kn-pos-item-thumb"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <div className="font-semibold">
+                              {product.name}{" "}
+                              {isVariantProduct && (
+                                <span className="kn-pill kn-pill--info">
+                                  <Layers size={11} /> {product.variants.length} sizes
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-gray-500">
+                              {product.category_name ? `${product.category_name} · ` : ""}
+                              Stock: {product.stock_qty}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div
+                          className="flex items-center gap-3 shrink-0"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="font-bold tabular-nums">₹{product.selling_price}</div>
+                          {!isVariantProduct && (
+                            <QuantityStepper
+                              size="sm"
+                              min={0}
+                              max={Math.max(0, Number(product.stock_qty) || 0)}
+                              value={inCartQty}
+                              label={`Cart quantity for ${product.name}`}
+                              onChange={(nextQty) =>
+                                setProductCartQuantity(product, null, nextQty)
+                              }
+                              onLimitReached={(limit) =>
+                                setError(
+                                  `Only ${limit} unit(s) of ${product.name} available in stock.`
+                                )
+                              }
+                            />
                           )}
                         </div>
-                        <div className="text-xs text-gray-500">
-                          SKU: {product.sku} · Stock: {product.stock_qty}
-                        </div>
                       </div>
-                      <div className="font-bold tabular-nums">₹{product.selling_price}</div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -636,57 +709,75 @@ const InvoiceForm = () => {
                 <tr>
                   <th>Product / Variant</th>
                   <th style={{ width: "95px" }}>Price</th>
-                  <th style={{ width: "80px" }}>Qty</th>
+                  <th style={{ width: "140px" }}>Qty</th>
                   {formData.is_gst_enabled && <th style={{ width: "75px" }}>GST %</th>}
                   <th style={{ width: "105px" }}>Total</th>
                   {!isEditMode && <th style={{ width: "44px" }}></th>}
                 </tr>
               </thead>
               <tbody>
-                {formData.items.map((item, index) => (
-                  <tr key={`${item.product_id}-${item.variant_id || index}`}>
-                    <td>
-                      <div className="font-semibold">{item.name}</div>
-                      {item.variant_label && (
-                        <div className="text-xs text-blue-600 font-medium">
-                          {item.variant_label}
-                        </div>
-                      )}
-                      <small className="text-gray-500">
-                        SKU: {item.sku}
-                        {Number(item.returned_qty || 0) > 0 &&
-                          ` · Returned: ${item.returned_qty}`}
-                      </small>
-                    </td>
-                    <td className="tabular-nums">₹{Number(item.unit_price).toFixed(2)}</td>
-                    <td>
-                      <input
-                        type="number"
-                        min="1"
-                        value={item.qty}
-                        readOnly={isEditMode}
-                        onChange={(e) => updateItemQty(index, e.target.value)}
-                      />
-                    </td>
+                {formData.items.map((item, index) => {
+                  const availableStock = getAvailableStock(
+                    item.product_id,
+                    item.variant_id || null
+                  );
+                  return (
+                    <tr key={`${item.product_id}-${item.variant_id || index}`}>
+                      <td>
+                        <div className="font-semibold">{item.name}</div>
+                        {item.variant_label && (
+                          <div className="text-xs text-blue-600 font-medium">
+                            {item.variant_label}
+                          </div>
+                        )}
+                        <small className="text-gray-500">
+                          SKU: {item.sku}
+                          {Number(item.returned_qty || 0) > 0 &&
+                            ` · Returned: ${item.returned_qty}`}
+                        </small>
+                      </td>
+                      <td className="tabular-nums">₹{Number(item.unit_price).toFixed(2)}</td>
+                      <td>
+                        {isEditMode ? (
+                          <span className="tabular-nums font-semibold">{item.qty}</span>
+                        ) : (
+                          <QuantityStepper
+                            size="sm"
+                            min={0}
+                            max={availableStock}
+                            value={item.qty}
+                            label={`Cart quantity for ${item.name}`}
+                            onChange={(nextQty) =>
+                              nextQty <= 0 ? removeItem(index) : updateItemQty(index, nextQty)
+                            }
+                            onLimitReached={(limit) =>
+                              setError(
+                                `Only ${limit} unit(s) of ${item.name} available in stock.`
+                              )
+                            }
+                          />
+                        )}
+                      </td>
                     {formData.is_gst_enabled && (
                       <td className="tabular-nums">{item.gst_rate}%</td>
                     )}
                     <td className="font-semibold tabular-nums">
                       ₹{Number(item.line_total || 0).toFixed(2)}
                     </td>
-                    {!isEditMode && (
-                      <td>
-                        <button
-                          type="button"
-                          onClick={() => removeItem(index)}
-                          className="btn-icon btn-icon-danger"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
+                      {!isEditMode && (
+                        <td>
+                          <button
+                            type="button"
+                            onClick={() => removeItem(index)}
+                            className="btn-icon btn-icon-danger"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
                 {formData.items.length === 0 && (
                   <tr>
                     <td

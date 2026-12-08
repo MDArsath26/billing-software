@@ -214,3 +214,147 @@
     justify-content: flex-end;
     gap: 0.75rem;
 }
+
+/* Zobaze-Inspired Simple Add/Edit Item Layout (KANAKKU Obsidian & Gold) */
+.kn-simple-product-shell {
+    max-width: 720px;
+    margin: 0 auto;
+    width: 100%;
+}
+
+.kn-simple-product-card {
+    padding: 1.5rem;
+    border-top: 3px solid var(--kn-gold, #f5a623);
+}
+
+.kn-simple-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.kn-simple-two-col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+    align-items: start;
+}
+
+.kn-price-input {
+    min-height: 46px;
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.kn-image-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.kn-image-picker__dropzone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 1.25rem;
+    border: 1.5px dashed #cbd5e1;
+    border-radius: 12px;
+    background: #f8fafc;
+    color: #0f172a;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+    width: 100%;
+}
+
+.kn-image-picker__dropzone:hover {
+    border-color: var(--kn-gold, #f5a623);
+    background: rgba(245, 166, 35, 0.06);
+}
+
+.kn-image-picker__icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    background: #0a0d12;
+    color: var(--kn-gold, #f5a623);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.kn-image-picker__preview-wrap {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.75rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #f8fafc;
+    flex-wrap: wrap;
+}
+
+.kn-image-picker__preview {
+    width: 84px;
+    height: 84px;
+    object-fit: cover;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+}
+
+.kn-image-picker__actions {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.kn-simple-form__footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    padding-top: 1rem;
+    border-top: 1px solid #e2e8f0;
+}
+
+.kn-save-btn {
+    min-width: 150px;
+    min-height: 44px;
+}
+
+.kn-product-thumb {
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    object-fit: cover;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    flex-shrink: 0;
+}
+
+.kn-product-thumb--placeholder {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #94a3b8;
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+
+@media (max-width: 640px) {
+    .kn-simple-product-card {
+        padding: 1rem;
+    }
+
+    .kn-simple-two-col {
+        grid-template-columns: 1fr;
+    }
+
+    .kn-simple-form__footer {
+        flex-direction: column-reverse;
+    }
+
+    .kn-simple-form__footer .btn {
+        width: 100%;
+    }
+}

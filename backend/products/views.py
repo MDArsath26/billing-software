@@ -1,3 +1,5 @@
+import re
+
 from bson import ObjectId
 from bson.errors import InvalidId
 from django.conf import settings
@@ -93,6 +95,9 @@ class CategoryDetailAPIView(APIView):
             request=request,
         )
         return Response(CategorySerializer(category).data, status=status.HTTP_200_OK)
+
+    def patch(self, request, category_id):
+        return self.put(request, category_id)
 
     def delete(self, request, category_id):
         try:
@@ -209,12 +214,13 @@ class ProductListCreateAPIView(APIView):
         if subcategory_id:
             qs = qs.filter(subcategory=subcategory_id)
         if search:
+            escaped = re.escape(search)
             qs = qs.filter(
                 __raw__={
                     "$or": [
-                        {"name": {"$regex": search, "$options": "i"}},
-                        {"sku": {"$regex": search, "$options": "i"}},
-                        {"barcode": {"$regex": search, "$options": "i"}},
+                        {"name": {"$regex": escaped, "$options": "i"}},
+                        {"sku": {"$regex": escaped, "$options": "i"}},
+                        {"barcode": {"$regex": escaped, "$options": "i"}},
                     ]
                 }
             )
@@ -311,15 +317,28 @@ class ProductDetailAPIView(APIView):
         except (DoesNotExist, ValidationError, InvalidId):
             return Response({"detail": "Product not found."}, status=status.HTTP_404_NOT_FOUND)
 
+        old_stock = int(product.stock_qty or 0)
         before = {
             "name": product.name,
             "selling_price": str(product.selling_price),
             "cost_price": str(product.cost_price),
+            "stock_qty": old_stock,
             "is_active": bool(product.is_active),
         }
         serializer = ProductSerializer(product, data=request.data, partial=True)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        requested_stock = serializer.validated_data.pop("stock_qty", None)
+        if (
+            requested_stock is not None
+            and getattr(product, "has_variants", False)
+            and int(requested_stock) != old_stock
+        ):
+            return Response(
+                {"stock_qty": ["Stock for variant products must be adjusted per variant."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         try:
             product = serializer.save()
@@ -332,6 +351,27 @@ class ProductDetailAPIView(APIView):
             )
 
         store_id = str(request.tenant.id)
+        if (
+            requested_stock is not None
+            and not getattr(product, "has_variants", False)
+            and int(requested_stock) != old_stock
+        ):
+            delta = int(requested_stock) - old_stock
+            try:
+                atomic_adjust_stock(
+                    store_id=store_id,
+                    product_id=str(product.id),
+                    delta=delta,
+                    movement_type="ADJUSTMENT",
+                    reason="Product stock update",
+                    reference_type="Product",
+                    reference_id=str(product.id),
+                    actor=request.user,
+                )
+            except InsufficientStockError as exc:
+                return Response({"stock_qty": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+            product.reload()
+
         EntitlementService.invalidate_store_cache(store_id)
         record_platform_audit(
             action="PRODUCT_UPDATED",
@@ -343,11 +383,15 @@ class ProductDetailAPIView(APIView):
                 "name": product.name,
                 "selling_price": str(product.selling_price),
                 "cost_price": str(product.cost_price),
+                "stock_qty": int(product.stock_qty or 0),
                 "is_active": bool(product.is_active),
             },
             request=request,
         )
         return Response(ProductSerializer(product).data)
+
+    def patch(self, request, product_id):
+        return self.put(request, product_id)
 
     def delete(self, request, product_id):
         try:

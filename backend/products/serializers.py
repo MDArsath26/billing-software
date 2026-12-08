@@ -1,5 +1,18 @@
+from decimal import Decimal
+import re
+from uuid import uuid4
+
 from rest_framework import serializers
+
+from config.tenant_context import get_current_tenant
+
 from .models import Category, Product, ProductVariant, StockMovement, SubCategory
+
+_SAFE_IMAGE_DATA_RE = re.compile(
+    r"^data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$",
+    re.IGNORECASE,
+)
+_MAX_IMAGE_URL_LEN = 700_000
 
 
 class CategorySerializer(serializers.Serializer):
@@ -40,8 +53,8 @@ class ProductVariantSerializer(serializers.Serializer):
 
 class ProductSerializer(serializers.Serializer):
     id = serializers.CharField(read_only=True)
-    name = serializers.CharField(max_length=200)
-    sku = serializers.CharField(max_length=100)
+    name = serializers.CharField(max_length=200, trim_whitespace=True)
+    sku = serializers.CharField(max_length=100, required=False, allow_blank=True, allow_null=True)
     barcode = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     hsn_code = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
@@ -51,16 +64,52 @@ class ProductSerializer(serializers.Serializer):
     category_name = serializers.SerializerMethodField()
     subcategory_name = serializers.SerializerMethodField()
 
-    cost_price = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0)
+    cost_price = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        min_value=0,
+        required=False,
+        allow_null=True,
+        default=Decimal("0.00"),
+    )
     selling_price = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0)
 
     gst_rate = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=0, required=False, default=0)
     stock_qty = serializers.IntegerField(min_value=0, required=False, default=0)
     low_stock_threshold = serializers.IntegerField(min_value=0, required=False, default=5)
     has_variants = serializers.BooleanField(required=False, default=False)
+    image_url = serializers.CharField(required=False, allow_blank=True, allow_null=True, default="")
 
     is_active = serializers.BooleanField(required=False, default=True)
     variants = serializers.SerializerMethodField()
+
+    def validate_name(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("Item name is required.")
+        return cleaned
+
+    def validate_cost_price(self, value):
+        if value is None:
+            return Decimal("0.00")
+        return value
+
+    def validate_image_url(self, value):
+        if not value:
+            return ""
+        cleaned = str(value).strip()
+        if not cleaned:
+            return ""
+        if len(cleaned) > _MAX_IMAGE_URL_LEN:
+            raise serializers.ValidationError("Product image must be smaller than 500 KB.")
+        lower = cleaned.lower()
+        if lower.startswith(("https://", "http://")):
+            return cleaned
+        if _SAFE_IMAGE_DATA_RE.match(cleaned):
+            return cleaned
+        raise serializers.ValidationError(
+            "Image must be a valid HTTP/HTTPS URL or PNG/JPEG/WEBP/GIF image upload."
+        )
 
     def get_category_name(self, obj):
         return obj.category.name if obj.category else None
@@ -82,9 +131,24 @@ class ProductSerializer(serializers.Serializer):
             data["subcategory_id"] = str(instance.subcategory.id)
         return data
 
+    def _generate_unique_sku(self) -> str:
+        store_id = get_current_tenant()
+        for _ in range(8):
+            candidate = f"ITM-{uuid4().hex[:8].upper()}"
+            if not store_id or not Product.objects(store_id=store_id, sku=candidate).first():
+                return candidate
+        return f"ITM-{uuid4().hex[:12].upper()}"
+
     def create(self, validated_data):
         category_id = validated_data.pop("category_id", None)
         subcategory_id = validated_data.pop("subcategory_id", None)
+
+        raw_sku = (validated_data.get("sku") or "").strip()
+        validated_data["sku"] = raw_sku or self._generate_unique_sku()
+        if validated_data.get("cost_price") is None:
+            validated_data["cost_price"] = Decimal("0.00")
+        if validated_data.get("image_url") is None:
+            validated_data["image_url"] = ""
 
         product = Product(**validated_data)
 
@@ -99,6 +163,19 @@ class ProductSerializer(serializers.Serializer):
     def update(self, instance, validated_data):
         category_id = validated_data.pop("category_id", None)
         subcategory_id = validated_data.pop("subcategory_id", None)
+
+        if "sku" in validated_data:
+            cleaned_sku = (validated_data["sku"] or "").strip()
+            if cleaned_sku:
+                validated_data["sku"] = cleaned_sku
+            else:
+                validated_data.pop("sku")
+
+        if "cost_price" in validated_data and validated_data["cost_price"] is None:
+            validated_data.pop("cost_price")
+
+        if "image_url" in validated_data and validated_data["image_url"] is None:
+            validated_data["image_url"] = ""
 
         if category_id is not None:
             instance.category = Category.objects.get(id=category_id) if category_id else None
