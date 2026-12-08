@@ -1,10 +1,7 @@
-import csv
 from datetime import datetime, timedelta
-from io import StringIO
 
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
-from django.http import StreamingHttpResponse
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -21,6 +18,7 @@ from accounts.services.admin_bootstrap import (
     bootstrap_initial_superadmin,
 )
 from config.audit_logger import record_platform_audit
+from config.csv_utils import stream_csv_response
 
 User = get_user_model()
 
@@ -305,11 +303,6 @@ class AdminAuditLogListAPIView(APIView):
         )
 
 
-class _EchoBuffer:
-    def write(self, value):
-        return value
-
-
 class AdminAuditLogExportAPIView(APIView):
     """Streams filtered platform audit logs as downloadable UTF-8 CSV."""
 
@@ -318,41 +311,36 @@ class AdminAuditLogExportAPIView(APIView):
     def get(self, request):
         qs = _build_audit_queryset(request.query_params).limit(5000)
 
-        def row_stream():
-            pseudo_buffer = _EchoBuffer()
-            writer = csv.writer(pseudo_buffer)
-            yield "\ufeff" + writer.writerow(
-                [
-                    "Timestamp (UTC)",
-                    "Actor Email",
-                    "Actor Role",
-                    "Action",
-                    "Entity Type",
-                    "Entity ID",
-                    "Store ID",
-                    "Reason",
-                    "IP Address",
-                    "Before State",
-                    "After State",
-                ]
-            )
+        def row_iter():
             for log in qs:
-                yield writer.writerow(
-                    [
-                        log.created_at.isoformat() if log.created_at else "",
-                        log.actor_email,
-                        log.actor_role,
-                        log.action,
-                        log.entity_type,
-                        log.entity_id,
-                        log.store_id or "",
-                        log.reason or "",
-                        log.ip_address or "",
-                        str(log.before_state or {}),
-                        str(log.after_state or {}),
-                    ]
-                )
+                yield [
+                    log.created_at.isoformat() if log.created_at else "",
+                    log.actor_email,
+                    log.actor_role,
+                    log.action,
+                    log.entity_type,
+                    log.entity_id,
+                    log.store_id or "",
+                    log.reason or "",
+                    log.ip_address or "",
+                    str(log.before_state or {}),
+                    str(log.after_state or {}),
+                ]
 
-        response = StreamingHttpResponse(row_stream(), content_type="text/csv; charset=utf-8")
-        response["Content-Disposition"] = 'attachment; filename="platform_audit_logs.csv"'
-        return response
+        return stream_csv_response(
+            "platform_audit_logs.csv",
+            [
+                "Timestamp (UTC)",
+                "Actor Email",
+                "Actor Role",
+                "Action",
+                "Entity Type",
+                "Entity ID",
+                "Store ID",
+                "Reason",
+                "IP Address",
+                "Before State",
+                "After State",
+            ],
+            row_iter(),
+        )

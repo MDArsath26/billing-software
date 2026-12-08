@@ -87,7 +87,13 @@ def atomic_adjust_stock(
 
             after_qty = int(updated["stock_qty"])
             before_qty = after_qty - delta
-            sync_parent_product_stock(store_id, str(prod_oid))
+
+            # Atomic parent stock increment for active variants avoids stale read-modify-write races
+            if getattr(variant, "is_active", True):
+                Product._get_collection().update_one(
+                    {"_id": prod_oid, "store_id": store_id},
+                    {"$inc": {"stock_qty": delta}, "$set": {"has_variants": True}},
+                )
 
             movement = StockMovement(
                 store_id=store_id,
@@ -105,7 +111,17 @@ def atomic_adjust_stock(
                 actor_id=actor_id,
                 actor_email=actor_email,
             )
-            movement.save()
+            try:
+                movement.save()
+            except Exception:
+                # Compensate variant + parent stock if StockMovement persistence fails
+                col.update_one({"_id": var_oid, "store_id": store_id}, {"$inc": {"stock_qty": -delta}})
+                if getattr(variant, "is_active", True):
+                    Product._get_collection().update_one(
+                        {"_id": prod_oid, "store_id": store_id},
+                        {"$inc": {"stock_qty": -delta}},
+                    )
+                raise
             return movement
 
         col = Product._get_collection()
@@ -141,7 +157,11 @@ def atomic_adjust_stock(
             actor_id=actor_id,
             actor_email=actor_email,
         )
-        movement.save()
+        try:
+            movement.save()
+        except Exception:
+            col.update_one({"_id": prod_oid, "store_id": store_id}, {"$inc": {"stock_qty": -delta}})
+            raise
         return movement
 
 

@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 
 from accounts.permissions import CanAdjustInventory, CanManageProducts
 from config.audit_logger import record_platform_audit
+from sales.models import Invoice, InvoiceReturn
 from tenants.services.entitlement_service import EntitlementService
 
 from .models import Category, Product, ProductVariant, StockMovement, SubCategory
@@ -241,6 +242,28 @@ class ProductListCreateAPIView(APIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
+        variants_payload = request.data.get("variants") if isinstance(request.data, dict) else None
+        validated_variants = []
+        if variants_payload is not None and not isinstance(variants_payload, list):
+            return Response(
+                {"variants": ["Expected a list of variant objects."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if isinstance(variants_payload, list) and len(variants_payload) > 0:
+            seen_skus = set()
+            for v_in in variants_payload:
+                v_ser = ProductVariantSerializer(data=v_in)
+                if not v_ser.is_valid():
+                    return Response(v_ser.errors, status=status.HTTP_400_BAD_REQUEST)
+                sku_key = (v_ser.validated_data.get("sku") or "").strip().upper()
+                if sku_key in seen_skus:
+                    return Response(
+                        {"sku": [f"Duplicate variant SKU '{sku_key}' in request."]},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                seen_skus.add(sku_key)
+                validated_variants.append(v_ser.validated_data)
+
         serializer = ProductSerializer(data=request.data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -255,25 +278,33 @@ class ProductListCreateAPIView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        variants_payload = request.data.get("variants") if isinstance(request.data, dict) else None
-        if isinstance(variants_payload, list) and len(variants_payload) > 0:
+        if validated_variants:
             product.has_variants = True
             product.save()
-            for v_in in variants_payload:
-                v_ser = ProductVariantSerializer(data=v_in)
-                if not v_ser.is_valid():
-                    return Response(v_ser.errors, status=status.HTTP_400_BAD_REQUEST)
-                try:
-                    variant = ProductVariant(product=product, **v_ser.validated_data)
+            created_variants = []
+            try:
+                for v_data in validated_variants:
+                    variant = ProductVariant(product=product, **v_data)
                     variant.save()
+                    created_variants.append(variant)
                     record_opening_stock_movement(
                         store_id=store_id, product=product, variant=variant, actor=request.user
                     )
-                except NotUniqueError:
-                    return Response(
-                        {"sku": [f"Variant SKU {v_in.get('sku')} already exists."]},
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
+            except NotUniqueError as exc:
+                for cv in created_variants:
+                    StockMovement.objects(variant_id=str(cv.id)).delete()
+                    cv.delete()
+                product.delete()
+                return Response(
+                    {"sku": ["A variant SKU already exists in this store."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            except Exception:
+                for cv in created_variants:
+                    StockMovement.objects(variant_id=str(cv.id)).delete()
+                    cv.delete()
+                product.delete()
+                raise
             sync_parent_product_stock(store_id, str(product.id))
             product.reload()
         else:
@@ -400,7 +431,37 @@ class ProductDetailAPIView(APIView):
             return Response({"detail": "Product not found."}, status=status.HTTP_404_NOT_FOUND)
 
         store_id = str(request.tenant.id)
-        # Soft-archive if variants exist or explicitly requested, otherwise delete cleanly
+        prod_str = str(product.id)
+        has_history = bool(
+            Invoice.objects(store_id=store_id, __raw__={"items.product_id": prod_str}).first()
+            or InvoiceReturn.objects(store_id=store_id, __raw__={"items.product_id": prod_str}).first()
+        )
+        archive_requested = request.query_params.get("archive") == "true"
+        if has_history and not archive_requested:
+            return Response(
+                {
+                    "detail": "Product has historical sales or return records and cannot be permanently deleted. Deactivate or archive it instead.",
+                    "code": "PRODUCT_IN_USE",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if has_history or archive_requested:
+            product.is_active = False
+            product.save()
+            ProductVariant.objects(product=product).update(set__is_active=False)
+            EntitlementService.invalidate_store_cache(store_id)
+            record_platform_audit(
+                action="PRODUCT_ARCHIVED",
+                entity_type="Product",
+                entity_id=prod_str,
+                store_id=store_id,
+                before={"name": product.name, "sku": product.sku, "is_active": True},
+                after={"is_active": False},
+                request=request,
+            )
+            return Response(status=status.HTTP_204_NO_CONTENT)
+
         if ProductVariant.objects(product=product).first():
             ProductVariant.objects(product=product).delete()
         product.delete()
@@ -408,7 +469,7 @@ class ProductDetailAPIView(APIView):
         record_platform_audit(
             action="PRODUCT_DELETED",
             entity_type="Product",
-            entity_id=str(product_id),
+            entity_id=prod_str,
             store_id=store_id,
             before={"name": product.name, "sku": product.sku},
             request=request,
@@ -427,7 +488,11 @@ class ProductVariantListCreateAPIView(APIView):
         except (DoesNotExist, ValidationError, InvalidId):
             return Response({"detail": "Product not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        qs = ProductVariant.objects(product=product).order_by("created_at")
+        include_inactive = request.query_params.get("include_inactive") == "true"
+        qs = ProductVariant.objects(product=product)
+        if not include_inactive:
+            qs = qs.filter(is_active__ne=False)
+        qs = qs.order_by("created_at")
         return Response([ProductVariantSerializer(v).data for v in qs], status=status.HTTP_200_OK)
 
     def post(self, request, product_id):
@@ -453,11 +518,31 @@ class ProductVariantListCreateAPIView(APIView):
         record_opening_stock_movement(
             store_id=store_id, product=product, variant=variant, actor=request.user
         )
+        record_platform_audit(
+            action="VARIANT_CREATED",
+            entity_type="ProductVariant",
+            entity_id=str(variant.id),
+            store_id=store_id,
+            after={
+                "product_id": str(product.id),
+                "sku": variant.sku,
+                "selling_price": str(variant.selling_price),
+                "stock_qty": variant.stock_qty,
+            },
+            request=request,
+        )
         return Response(ProductVariantSerializer(variant).data, status=status.HTTP_201_CREATED)
 
 
 class ProductVariantDetailAPIView(APIView):
     permission_classes = [IsAuthenticated, CanManageProducts]
+
+    def get(self, request, variant_id):
+        try:
+            variant = ProductVariant.objects.get(id=variant_id)
+        except (DoesNotExist, ValidationError, InvalidId):
+            return Response({"detail": "Variant not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(ProductVariantSerializer(variant).data, status=status.HTTP_200_OK)
 
     def put(self, request, variant_id):
         try:
@@ -469,15 +554,63 @@ class ProductVariantDetailAPIView(APIView):
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        for k, v in serializer.validated_data.items():
+        store_id = str(request.tenant.id)
+        validated = dict(serializer.validated_data)
+        new_stock = validated.pop("stock_qty", None)
+        old_stock = int(variant.stock_qty or 0)
+        old_active = bool(variant.is_active)
+        before = {
+            "sku": variant.sku,
+            "selling_price": str(variant.selling_price),
+            "stock_qty": old_stock,
+            "is_active": old_active,
+        }
+
+        for k, v in validated.items():
             setattr(variant, k, v)
         try:
             variant.save()
         except NotUniqueError:
             return Response({"sku": ["Variant SKU already exists."]}, status=status.HTTP_400_BAD_REQUEST)
 
-        sync_parent_product_stock(str(request.tenant.id), str(variant.product.id))
+        if new_stock is not None and int(new_stock) != old_stock:
+            delta = int(new_stock) - old_stock
+            try:
+                atomic_adjust_stock(
+                    store_id=store_id,
+                    product_id=str(variant.product.id),
+                    variant_id=str(variant.id),
+                    delta=delta,
+                    movement_type="ADJUSTMENT",
+                    reason="Variant stock update",
+                    reference_type="ProductVariant",
+                    reference_id=str(variant.id),
+                    actor=request.user,
+                )
+            except InsufficientStockError as exc:
+                return Response({"stock_qty": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+            variant.reload()
+        else:
+            sync_parent_product_stock(store_id, str(variant.product.id))
+
+        record_platform_audit(
+            action="VARIANT_UPDATED",
+            entity_type="ProductVariant",
+            entity_id=str(variant.id),
+            store_id=store_id,
+            before=before,
+            after={
+                "sku": variant.sku,
+                "selling_price": str(variant.selling_price),
+                "stock_qty": int(variant.stock_qty or 0),
+                "is_active": bool(variant.is_active),
+            },
+            request=request,
+        )
         return Response(ProductVariantSerializer(variant).data, status=status.HTTP_200_OK)
+
+    def patch(self, request, variant_id):
+        return self.put(request, variant_id)
 
     def delete(self, request, variant_id):
         try:
@@ -485,9 +618,54 @@ class ProductVariantDetailAPIView(APIView):
         except (DoesNotExist, ValidationError, InvalidId):
             return Response({"detail": "Variant not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        product_id = str(variant.product.id)
+        store_id = str(request.tenant.id)
+        var_str = str(variant.id)
+        has_history = bool(
+            Invoice.objects(store_id=store_id, __raw__={"items.variant_id": var_str}).first()
+            or InvoiceReturn.objects(store_id=store_id, __raw__={"items.variant_id": var_str}).first()
+        )
+        archive_requested = request.query_params.get("archive") == "true"
+        product = variant.product
+        product_id = str(product.id)
+
+        if has_history and not archive_requested:
+            return Response(
+                {
+                    "detail": "Variant has historical sales or return records and cannot be permanently deleted. Deactivate or archive it instead.",
+                    "code": "VARIANT_IN_USE",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if has_history or archive_requested:
+            variant.is_active = False
+            variant.save()
+            sync_parent_product_stock(store_id, product_id)
+            record_platform_audit(
+                action="VARIANT_ARCHIVED",
+                entity_type="ProductVariant",
+                entity_id=var_str,
+                store_id=store_id,
+                before={"sku": variant.sku, "is_active": True},
+                after={"is_active": False},
+                request=request,
+            )
+            return Response(status=status.HTTP_204_NO_CONTENT)
+
+        before = {"sku": variant.sku, "product_id": product_id, "stock_qty": variant.stock_qty}
         variant.delete()
-        sync_parent_product_stock(str(request.tenant.id), product_id)
+        if ProductVariant.objects(product=product).first() is None:
+            product.has_variants = False
+            product.save()
+        sync_parent_product_stock(store_id, product_id)
+        record_platform_audit(
+            action="VARIANT_DELETED",
+            entity_type="ProductVariant",
+            entity_id=var_str,
+            store_id=store_id,
+            before=before,
+            request=request,
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

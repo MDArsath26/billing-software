@@ -34,13 +34,25 @@ class ReturnItemSerializer(serializers.Serializer):
 
 
 class InvoiceReturnCreateSerializer(serializers.Serializer):
-    reason = serializers.CharField(required=True, max_length=500)
+    reason = serializers.CharField(required=True, max_length=500, trim_whitespace=True)
     refund_method = serializers.ChoiceField(
         choices=["CASH", "UPI", "CARD", "STORE_CREDIT"], default="CASH"
     )
     items = ReturnItemSerializer(many=True)
 
+    def validate_reason(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("A return reason is required.")
+        return cleaned
+
 
 class InvoiceCancelSerializer(serializers.Serializer):
-    reason = serializers.CharField(required=True, max_length=500)
+    reason = serializers.CharField(required=True, max_length=500, trim_whitespace=True)
     restock = serializers.BooleanField(default=True)
+
+    def validate_reason(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("A cancellation reason is required.")
+        return cleaned
