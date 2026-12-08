@@ -8,6 +8,7 @@
     display: flex;
     flex-direction: column;
     width: 250px;
+    flex-shrink: 0;
     background: white;
     border-radius: 8px;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
@@ -15,7 +16,7 @@
     overflow: hidden;
 }
 
-.tab-btn {
+.settings-tabs .tab-btn {
     display: flex;
     align-items: center;
     gap: 0.75rem;
@@ -31,16 +32,16 @@
     border-bottom: 1px solid #f1f5f9;
 }
 
-.tab-btn:last-child {
+.settings-tabs .tab-btn:last-child {
     border-bottom: none;
 }
 
-.tab-btn:hover {
+.settings-tabs .tab-btn:hover {
     background-color: #f8fafc;
     color: #1e293b;
 }
 
-.tab-btn.active {
+.settings-tabs .tab-btn.active {
     background-color: #eff6ff;
     color: #2563eb;
     border-left: 3px solid #2563eb;
@@ -49,5 +50,47 @@
 
 .settings-content {
     flex: 1;
-    max-width: 600px;
+    min-width: 0;
+    width: 100%;
+    max-width: 680px;
+}
+
+@media (max-width: 1023px) {
+    .settings-container {
+        flex-direction: column;
+        gap: 1.25rem;
+    }
+
+    .settings-tabs {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .settings-tabs .tab-btn {
+        width: 100%;
+        padding: 0.8rem 0.9rem;
+        font-size: 0.85rem;
+        border-right: 1px solid #f1f5f9;
+        border-bottom: 1px solid #f1f5f9;
+    }
+
+    .settings-tabs .tab-btn.active {
+        border-left: none;
+        border-bottom: 3px solid #2563eb;
+    }
+
+    .settings-content {
+        max-width: 100%;
+    }
+}
+
+@media (max-width: 479px) {
+    .settings-tabs {
+        grid-template-columns: 1fr;
+    }
+
+    .settings-tabs .tab-btn {
+        border-right: none;
+    }
 }

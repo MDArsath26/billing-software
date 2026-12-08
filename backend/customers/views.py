@@ -1,8 +1,8 @@
-import csv
-from io import StringIO
+from decimal import Decimal
+import re
 
-from django.http import StreamingHttpResponse
-from mongoengine.errors import DoesNotExist, NotUniqueError
+from bson.errors import InvalidId
+from mongoengine.errors import DoesNotExist, NotUniqueError, ValidationError
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -14,7 +14,8 @@ from accounts.permissions import (
     IsStoreManager,
 )
 from config.audit_logger import record_platform_audit
-from sales.models import Invoice
+from config.csv_utils import stream_csv_response
+from sales.models import Invoice, InvoiceReturn
 
 from .models import Customer
 from .serializers import CustomerSerializer
@@ -25,19 +26,20 @@ class CustomerListCreateView(APIView):
 
     def get(self, request):
         search = (request.query_params.get("search") or "").strip()
-        if search:
-            customers = Customer.objects(
-                __raw__={
-                    "$or": [
-                        {"name": {"$regex": search, "$options": "i"}},
-                        {"phone": {"$regex": search, "$options": "i"}},
-                        {"email": {"$regex": search, "$options": "i"}},
-                    ]
-                }
-            )
-        else:
-            customers = Customer.objects.all()
+        include_archived = request.query_params.get("include_archived") == "true"
 
+        filters = {"store_id": str(request.tenant.id)}
+        if not include_archived:
+            filters["is_active"] = {"$ne": False}
+        if search:
+            escaped = re.escape(search)
+            filters["$or"] = [
+                {"name": {"$regex": escaped, "$options": "i"}},
+                {"phone": {"$regex": escaped, "$options": "i"}},
+                {"email": {"$regex": escaped, "$options": "i"}},
+            ]
+
+        customers = Customer.objects(__raw__=filters)
         serializer = CustomerSerializer(customers, many=True)
         return Response(serializer.data)
 
@@ -72,7 +74,7 @@ class CustomerDetailView(APIView):
     def get_object(self, id):
         try:
             return Customer.objects.get(id=id)
-        except (DoesNotExist, Exception):
+        except (DoesNotExist, ValidationError, InvalidId):
             return None
 
     def get(self, request, id):
@@ -87,10 +89,34 @@ class CustomerDetailView(APIView):
         if not customer:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
-        serializer = CustomerSerializer(customer, data=request.data)
+        before = {
+            "name": customer.name,
+            "phone": customer.phone,
+            "email": customer.email,
+            "address": customer.address,
+            "is_active": bool(getattr(customer, "is_active", True)),
+        }
+        serializer = CustomerSerializer(
+            customer, data=request.data, partial=(request.method == "PATCH")
+        )
         if serializer.is_valid():
             try:
-                serializer.save()
+                updated = serializer.save()
+                record_platform_audit(
+                    action="CUSTOMER_UPDATED",
+                    entity_type="Customer",
+                    entity_id=str(updated.id),
+                    store_id=str(request.tenant.id),
+                    before=before,
+                    after={
+                        "name": updated.name,
+                        "phone": updated.phone,
+                        "email": updated.email,
+                        "address": updated.address,
+                        "is_active": bool(getattr(updated, "is_active", True)),
+                    },
+                    request=request,
+                )
                 return Response(serializer.data)
             except NotUniqueError:
                 return Response(
@@ -99,11 +125,51 @@ class CustomerDetailView(APIView):
                 )
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
+    def patch(self, request, id):
+        return self.put(request, id)
+
     def delete(self, request, id):
         customer = self.get_object(id)
         if not customer:
             return Response(status=status.HTTP_404_NOT_FOUND)
+
+        store_id = str(request.tenant.id)
+        cust_id = str(customer.id)
+        has_invoices = bool(
+            Invoice.objects(
+                store_id=store_id,
+                __raw__={
+                    "$or": [
+                        {"customer_id": cust_id},
+                        {"customer_phone": customer.phone},
+                    ]
+                },
+            ).first()
+        )
+        if has_invoices:
+            customer.is_active = False
+            customer.save()
+            record_platform_audit(
+                action="CUSTOMER_ARCHIVED",
+                entity_type="Customer",
+                entity_id=cust_id,
+                store_id=store_id,
+                before={"name": customer.name, "phone": customer.phone, "is_active": True},
+                after={"is_active": False},
+                request=request,
+            )
+            return Response(status=status.HTTP_204_NO_CONTENT)
+
+        before = {"name": customer.name, "phone": customer.phone}
         customer.delete()
+        record_platform_audit(
+            action="CUSTOMER_DELETED",
+            entity_type="Customer",
+            entity_id=cust_id,
+            store_id=store_id,
+            before=before,
+            request=request,
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -115,32 +181,55 @@ class CustomerHistoryView(APIView):
     def get(self, request, id):
         try:
             customer = Customer.objects.get(id=id)
-        except (DoesNotExist, Exception):
+        except (DoesNotExist, ValidationError, InvalidId):
             return Response({"detail": "Customer not found."}, status=status.HTTP_404_NOT_FOUND)
 
+        store_id = str(request.tenant.id)
         invoices = list(
             Invoice.objects(
+                store_id=store_id,
                 __raw__={
                     "$or": [
                         {"customer_id": str(customer.id)},
                         {"customer_phone": customer.phone},
                     ]
-                }
+                },
             ).order_by("-created_at")
         )
-        total_spend = sum(float(inv.total or 0) for inv in invoices if getattr(inv, "status", "COMPLETED") != "CANCELLED")
-        history = [
-            {
-                "id": str(inv.id),
-                "invoice_no": inv.invoice_no,
-                "status": getattr(inv, "status", "COMPLETED"),
-                "payment_method": inv.payment_method,
-                "total": str(inv.total),
-                "items_count": len(inv.items),
-                "created_at": inv.created_at.isoformat() if inv.created_at else None,
-            }
-            for inv in invoices
-        ]
+        inv_ids = [str(inv.id) for inv in invoices]
+        refunds_by_invoice = {}
+        if inv_ids:
+            for ret in InvoiceReturn.objects(store_id=store_id, invoice_id__in=inv_ids):
+                inv_key = str(ret.invoice_id)
+                refunds_by_invoice[inv_key] = refunds_by_invoice.get(inv_key, Decimal("0.00")) + Decimal(
+                    str(ret.total_refund or "0.00")
+                )
+
+        total_spend = Decimal("0.00")
+        history = []
+        for inv in invoices:
+            inv_id = str(inv.id)
+            inv_status = getattr(inv, "status", "COMPLETED") or "COMPLETED"
+            gross = Decimal(str(inv.total or "0.00"))
+            refunded = refunds_by_invoice.get(inv_id, Decimal("0.00"))
+            if inv_status == "CANCELLED":
+                net = Decimal("0.00")
+            else:
+                net = max(Decimal("0.00"), gross - refunded)
+                total_spend += net
+            history.append(
+                {
+                    "id": inv_id,
+                    "invoice_no": inv.invoice_no,
+                    "status": inv_status,
+                    "payment_method": inv.payment_method,
+                    "total": f"{gross:.2f}",
+                    "refunded_amount": f"{refunded:.2f}",
+                    "net_total": f"{net:.2f}",
+                    "items_count": len(inv.items),
+                    "created_at": inv.created_at.isoformat() if inv.created_at else None,
+                }
+            )
         return Response(
             {
                 "customer": CustomerSerializer(customer).data,
@@ -159,34 +248,30 @@ class CustomerExportView(APIView):
 
     def get(self, request):
         store_id = str(request.tenant.id)
-        customers = list(Customer.objects.all())
-
-        buf = StringIO()
-        writer = csv.writer(buf)
-        writer.writerow(["Name", "Phone", "Email", "Address", "Created At"])
-        for c in customers:
-            writer.writerow(
-                [
-                    c.name,
-                    c.phone,
-                    c.email or "",
-                    c.address or "",
-                    c.created_at.isoformat() if c.created_at else "",
-                ]
-            )
+        count = Customer.objects(store_id=store_id, is_active__ne=False).count()
 
         record_platform_audit(
             action="CUSTOMERS_EXPORTED",
             entity_type="Customer",
             entity_id=store_id,
             store_id=store_id,
-            after={"count": len(customers)},
+            after={"count": count},
             request=request,
         )
 
-        resp = StreamingHttpResponse(
-            iter(["\ufeff" + buf.getvalue()]),
-            content_type="text/csv; charset=utf-8",
+        def row_iter():
+            for c in Customer.objects(store_id=store_id, is_active__ne=False).no_cache():
+                yield [
+                    c.name,
+                    c.phone,
+                    c.email or "",
+                    c.address or "",
+                    c.created_at.isoformat() if c.created_at else "",
+                ]
+
+        return stream_csv_response(
+            "customers_export.csv",
+            ["Name", "Phone", "Email", "Address", "Created At"],
+            row_iter(),
+            store_id=store_id,
         )
-        resp["Content-Disposition"] = 'attachment; filename="customers_export.csv"'
-        return resp

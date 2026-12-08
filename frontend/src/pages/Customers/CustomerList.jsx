@@ -115,7 +115,7 @@ const CustomerList = () => {
             Tenant-isolated customer profiles and purchase history
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {canExport && (
             <button type="button" className="btn btn-secondary" onClick={handleExportCsv}>
               <Download size={16} />

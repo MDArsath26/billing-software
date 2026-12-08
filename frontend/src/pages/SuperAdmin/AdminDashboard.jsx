@@ -308,7 +308,7 @@ const AdminDashboard = () => {
           </div>
 
           {health && (
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
+            <div className="sa-health-grid">
               <div className="sa-toggle-row">
                 <span style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
                   <Database size={15} color="#818cf8" />

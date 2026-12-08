@@ -90,7 +90,7 @@ const ProductList = () => {
         <select
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
-          style={{ width: "auto", minWidth: "180px" }}
+          className="kn-filter-select"
         >
           <option value="">All Categories</option>
           {categories.map((cat) => (

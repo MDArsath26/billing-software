@@ -45,7 +45,11 @@ const Sidebar = ({ isSidebarOpen, setIsSidebarOpen }) => {
 
   return (
     <>
-      <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
+      <aside
+        id="kn-owner-sidebar"
+        className={`sidebar ${isSidebarOpen ? "open" : ""}`}
+        aria-label="Shop owner navigation"
+      >
         <div className="sidebar-header">
           <KanakkuLogo dark subtitle="Retail Workspace" />
           <button

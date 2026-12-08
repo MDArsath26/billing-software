@@ -319,12 +319,15 @@ html:has(.lp-page) {
   gap: 0.5rem;
 }
 
-.lp-mobile-toggle {
+.lp-page .lp-mobile-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 44px;
+  min-width: 44px;
   height: 44px;
+  flex-shrink: 0;
+  padding: 0;
   border-radius: 12px;
   border: 1px solid var(--lp-line);
   background: var(--lp-paper);
@@ -337,7 +340,7 @@ html:has(.lp-page) {
     display: flex;
   }
 
-  .lp-mobile-toggle {
+  .lp-page .lp-mobile-toggle {
     display: none;
   }
 }
@@ -524,6 +527,8 @@ html:has(.lp-page) {
   border: 1px solid rgba(142, 205, 240, 0.35);
   padding: 0.2rem 0.6rem;
   border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .lp-preview-body {

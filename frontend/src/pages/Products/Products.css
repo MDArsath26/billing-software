@@ -341,7 +341,27 @@
     font-weight: 700;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
+    .table-responsive .data-table {
+        min-width: 580px;
+    }
+}
+
+@media (max-width: 639px) {
+    .search-wrapper {
+        max-width: 100%;
+    }
+
+    .kn-filter-select {
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .data-table th,
+    .data-table td {
+        padding: 0.6rem 0.75rem;
+    }
+
     .kn-simple-product-card {
         padding: 1rem;
     }

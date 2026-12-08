@@ -7,10 +7,12 @@
 }
 
 .page-header {
-  margin-bottom: 2rem;
+  margin-bottom: 1.5rem;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .page-header h1 {
@@ -127,6 +129,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 0.75rem;
   padding: 0.75rem 1rem;
   background-color: #f8fafc;
   border-radius: 10px;
@@ -150,6 +153,8 @@
   font-weight: 600;
   padding: 4px 10px;
   border-radius: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* --- Utility Helpers (to match React classes) --- */
@@ -207,13 +212,22 @@
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 639px) {
   .page-container {
     padding: 1rem;
   }
-  
+
+  .page-header h1 {
+    font-size: 1.35rem;
+  }
+
+  .p-6 {
+    padding: 1rem;
+  }
+
   .stats-grid {
     grid-template-columns: 1fr; /* 1 column for stats on mobile */
+    gap: 1rem;
   }
 
   .stat-card {

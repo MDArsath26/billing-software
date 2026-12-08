@@ -578,7 +578,7 @@ const Settings = () => {
                       onSubmit={handleRequestSecondaryOtp}
                       className="flex flex-wrap gap-2 items-end"
                     >
-                      <div style={{ width: "130px" }}>
+                      <div style={{ flex: "0 1 130px", minWidth: "110px" }}>
                         <label className="text-xs font-semibold block mb-1">Verify Contact</label>
                         <select
                           value={verifyChannel}
@@ -588,7 +588,7 @@ const Settings = () => {
                           {onboardingCfg?.channels?.phone_otp && <option value="PHONE">Phone</option>}
                         </select>
                       </div>
-                      <div style={{ flex: 1, minWidth: "200px" }}>
+                      <div style={{ flex: "1 1 180px", minWidth: 0 }}>
                         <label className="text-xs font-semibold block mb-1">New Email / Phone</label>
                         <input
                           type="text"
@@ -609,7 +609,7 @@ const Settings = () => {
                       onSubmit={handleConfirmSecondaryOtp}
                       className="flex flex-wrap gap-2 items-end"
                     >
-                      <div style={{ width: "160px" }}>
+                      <div style={{ flex: "0 1 160px", minWidth: "120px" }}>
                         <label className="text-xs font-semibold block mb-1">6-Digit OTP</label>
                         <input
                           type="text"

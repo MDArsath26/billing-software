@@ -1,9 +1,7 @@
-import csv
 from collections import defaultdict
 from datetime import datetime, timedelta
-from io import StringIO
+from decimal import Decimal
 
-from django.http import StreamingHttpResponse
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -16,23 +14,10 @@ from accounts.permissions import (
     IsStoreMember,
 )
 from config.audit_logger import record_platform_audit
+from config.csv_utils import stream_csv_response
 from customers.models import Customer
 from products.models import Product
 from sales.models import Invoice, InvoiceReturn
-
-
-def _csv_response(filename: str, headers: list[str], rows: list[list]) -> StreamingHttpResponse:
-    buf = StringIO()
-    writer = csv.writer(buf)
-    writer.writerow(headers)
-    for row in rows:
-        writer.writerow(row)
-    resp = StreamingHttpResponse(
-        iter(["\ufeff" + buf.getvalue()]),
-        content_type="text/csv; charset=utf-8",
-    )
-    resp["Content-Disposition"] = f'attachment; filename="{filename}"'
-    return resp
 
 
 def _parse_date_range(request, default_days: int = 30):
@@ -226,22 +211,27 @@ class SalesReportExportAPIView(APIView):
         data, err = _compute_sales_report(request)
         if err is not None:
             return err
-        rows = [
-            [row["date"], row["count"], f"{row['sales']:.2f}", f"{row['tax']:.2f}"]
-            for row in data["chart_data"]
-        ]
+        chart = data["chart_data"]
         record_platform_audit(
             action="REPORT_SALES_EXPORTED",
             entity_type="Report",
             entity_id="sales",
             store_id=str(request.tenant.id),
-            after={"rows": len(rows)},
+            after={"rows": len(chart)},
             request=request,
         )
-        return _csv_response(
+        return stream_csv_response(
             "sales_report.csv",
             ["Date", "Invoice Count", "Total Sales (INR)", "Tax Collected (INR)"],
-            rows,
+            (
+                [
+                    row["date"],
+                    row["count"],
+                    Decimal(f"{row['sales']:.2f}"),
+                    Decimal(f"{row['tax']:.2f}"),
+                ]
+                for row in chart
+            ),
         )
 
 
@@ -307,27 +297,16 @@ class InventoryReportExportAPIView(APIView):
 
     def get(self, request):
         data = _compute_inventory_report(request)
-        rows = [
-            [
-                p["name"],
-                p["sku"],
-                p["stock_qty"],
-                f"{p.get('cost_price', 0):.2f}",
-                f"{p['selling_price']:.2f}",
-                f"{p.get('total_cost', 0):.2f}",
-                f"{p['total_sales']:.2f}",
-            ]
-            for p in data["products"]
-        ]
+        products = data["products"]
         record_platform_audit(
             action="REPORT_INVENTORY_EXPORTED",
             entity_type="Report",
             entity_id="inventory",
             store_id=str(request.tenant.id),
-            after={"rows": len(rows)},
+            after={"rows": len(products)},
             request=request,
         )
-        return _csv_response(
+        return stream_csv_response(
             "inventory_report.csv",
             [
                 "Product",
@@ -338,7 +317,18 @@ class InventoryReportExportAPIView(APIView):
                 "Total Cost Value (INR)",
                 "Potential Sales Value (INR)",
             ],
-            rows,
+            (
+                [
+                    p["name"],
+                    p["sku"],
+                    p["stock_qty"],
+                    Decimal(f"{p.get('cost_price', 0):.2f}"),
+                    Decimal(f"{p['selling_price']:.2f}"),
+                    Decimal(f"{p.get('total_cost', 0):.2f}"),
+                    Decimal(f"{p['total_sales']:.2f}"),
+                ]
+                for p in products
+            ),
         )
 
 
@@ -411,20 +401,25 @@ class ProfitReportExportAPIView(APIView):
         data, err = _compute_profit_report(request)
         if err is not None:
             return err
-        rows = [
-            [row["date"], f"{row['sales']:.2f}", f"{row['cost']:.2f}", f"{row['profit']:.2f}"]
-            for row in data["chart_data"]
-        ]
+        chart = data["chart_data"]
         record_platform_audit(
             action="REPORT_PROFIT_EXPORTED",
             entity_type="Report",
             entity_id="profit",
             store_id=str(request.tenant.id),
-            after={"rows": len(rows)},
+            after={"rows": len(chart)},
             request=request,
         )
-        return _csv_response(
+        return stream_csv_response(
             "profit_report.csv",
             ["Date", "Net Sales (INR)", "COGS (INR)", "Gross Profit (INR)"],
-            rows,
+            (
+                [
+                    row["date"],
+                    Decimal(f"{row['sales']:.2f}"),
+                    Decimal(f"{row['cost']:.2f}"),
+                    Decimal(f"{row['profit']:.2f}"),
+                ]
+                for row in chart
+            ),
         )

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   Activity,
@@ -41,9 +41,24 @@ const AdminLayout = () => {
     navigate("/super-admin/login", { replace: true });
   };
 
+  useEffect(() => {
+    if (!sidebarOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setSidebarOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [sidebarOpen]);
+
   return (
     <div className="sa-root sa-shell">
-      <aside className={`sa-sidebar ${sidebarOpen ? "open" : ""}`}>
+      <aside
+        id="sa-admin-sidebar"
+        className={`sa-sidebar ${sidebarOpen ? "open" : ""}`}
+        aria-label="Super admin navigation"
+      >
         <div>
           <div className="sa-sidebar-header">
             <KanakkuLogo dark subtitle="Super Admin" />
@@ -103,6 +118,14 @@ const AdminLayout = () => {
         </div>
       </aside>
 
+      {sidebarOpen && (
+        <div
+          className="sa-sidebar-overlay"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
       <div className="sa-main-area">
         <header className="sa-topbar">
           <div className="sa-topbar-left">
@@ -111,17 +134,12 @@ const AdminLayout = () => {
               className="sa-mobile-menu-btn"
               onClick={() => setSidebarOpen((prev) => !prev)}
               aria-label="Toggle navigation"
+              aria-expanded={sidebarOpen}
+              aria-controls="sa-admin-sidebar"
             >
               <Menu size={18} />
             </button>
-            <span
-              style={{
-                fontSize: "0.85rem",
-                fontWeight: 600,
-                color: "#94a3b8",
-                letterSpacing: "0.03em",
-              }}
-            >
+            <span className="sa-topbar-label">
               KANAKKU SAAS PLATFORM ADMINISTRATION
             </span>
           </div>
@@ -130,7 +148,8 @@ const AdminLayout = () => {
             <div className="sa-admin-pill">
               <ShieldCheck size={15} color="#f5a623" />
               <span>
-                Admin: <strong style={{ color: "#f1f5f9" }}>{adminUser?.username || "SuperAdmin"}</strong>
+                <span className="sa-admin-pill-prefix">Admin: </span>
+                <strong style={{ color: "#f1f5f9" }}>{adminUser?.username || "SuperAdmin"}</strong>
               </span>
             </div>
             <button

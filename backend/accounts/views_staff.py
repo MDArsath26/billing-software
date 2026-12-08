@@ -127,6 +127,16 @@ class StaffListCreateAPIView(APIView):
                         {"detail": "Platform administrator accounts cannot be added as store staff."},
                         status=status.HTTP_403_FORBIDDEN,
                     )
+                other_store_mem = StoreMembership.objects(
+                    user_id=str(user.id),
+                    store_id__ne=store_id,
+                    is_active=True,
+                ).first()
+                if other_store_mem:
+                    return Response(
+                        {"detail": "This account already belongs to another active store."},
+                        status=status.HTTP_409_CONFLICT,
+                    )
                 existing_mem = StoreMembership.objects(user_id=str(user.id), store_id=store_id).first()
                 if existing_mem:
                     if existing_mem.is_active:
@@ -170,9 +180,11 @@ class StaffListCreateAPIView(APIView):
                 UserIdentity.objects.create(
                     user=user,
                     email=norm_email,
-                    email_verified=bool(norm_email),
+                    email_verified=False,
                     phone=norm_phone,
-                    phone_verified=bool(norm_phone),
+                    phone_verified=False,
+                    allow_unverified_email_login=bool(norm_email),
+                    registration_policy="STAFF_INVITE",
                 )
                 user_created = True
 
