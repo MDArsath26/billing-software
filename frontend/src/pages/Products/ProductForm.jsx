@@ -250,7 +250,7 @@ const ProductForm = () => {
       <div className="card kn-simple-product-card">
         {error && <div className="kn-alert kn-alert--error">{error}</div>}
 
-        <form onSubmit={handleSubmit} className="kn-simple-form">
+        <form id="kn-product-form" onSubmit={handleSubmit} className="kn-simple-form">
           <div className="form-group">
             <label htmlFor="item-name">Item Name *</label>
             <input
@@ -406,6 +406,21 @@ const ProductForm = () => {
             </button>
           </div>
         </form>
+      </div>
+
+      <div className="kn-sticky-mobile-bar kn-product-sticky-bar">
+        <Link to="/products" className="btn btn-secondary btn-sm">
+          Cancel
+        </Link>
+        <button
+          type="submit"
+          form="kn-product-form"
+          className="btn btn-gold"
+          disabled={saving}
+        >
+          <Save size={16} />
+          <span>{saving ? "Saving..." : isEditMode ? "Update Item" : "Save"}</span>
+        </button>
       </div>
 
       {showCatModal && (

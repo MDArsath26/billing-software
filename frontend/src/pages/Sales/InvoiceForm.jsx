@@ -512,7 +512,7 @@ const InvoiceForm = () => {
   };
 
   return (
-    <div className="page-container">
+    <div className={`page-container ${!isEditMode ? "kn-pos-page" : ""}`}>
       <div className="page-header flex-wrap gap-3">
         <div className="flex-row gap-3">
           <Link to="/sales" className="btn btn-secondary">
@@ -578,7 +578,7 @@ const InvoiceForm = () => {
 
       {error && <div className="kn-alert kn-alert--error">{error}</div>}
 
-      <form onSubmit={handleSubmit} className="invoice-grid">
+      <form id="kn-pos-checkout-form" onSubmit={handleSubmit} className="invoice-grid">
         <div className="card p-6">
           {!isEditMode && (
             <div className="form-group mb-4 search-input-wrapper">
@@ -923,6 +923,28 @@ const InvoiceForm = () => {
           </div>
         </div>
       </form>
+
+      {!isEditMode && (
+        <div className="kn-sticky-mobile-bar kn-pos-sticky-bar">
+          <div className="kn-pos-sticky-meta">
+            <span className="kn-pos-sticky-count">
+              {formData.items.reduce((acc, it) => acc + Number(it.quantity || 0), 0)} items
+            </span>
+            <span className="kn-pos-sticky-total tabular-nums">
+              ₹{Number(formData.total || 0).toFixed(2)}
+            </span>
+          </div>
+          <button
+            type="submit"
+            form="kn-pos-checkout-form"
+            className="btn btn-gold"
+            disabled={loading}
+          >
+            <Save size={16} />
+            <span>{loading ? "Processing..." : "Issue Invoice"}</span>
+          </button>
+        </div>
+      )}
 
       {/* Variant Picker Modal */}
       {variantPickerProduct && (

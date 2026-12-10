@@ -1,21 +1,12 @@
 import React from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import {
-  BarChart3,
-  Boxes,
-  HelpCircle,
-  LayoutDashboard,
-  LogOut,
-  Package,
-  PlusCircle,
-  Receipt,
-  Settings,
-  Shield,
-  Users,
-  X,
-} from "lucide-react";
+import { LogOut, PlusCircle, X } from "lucide-react";
 import KanakkuLogo from "../Brand/KanakkuLogo";
 import { useAuth } from "../../context/AuthContext";
+import {
+  getOwnerNavItems,
+  isOwnerNavPathActive,
+} from "../Navigation/ownerNavConfig";
 import "./Layout.css";
 
 const Sidebar = ({ isSidebarOpen, setIsSidebarOpen }) => {
@@ -29,19 +20,7 @@ const Sidebar = ({ isSidebarOpen, setIsSidebarOpen }) => {
   };
 
   const activeStore = user?.stores?.find((s) => s.store_id === user.active_store_id) || user?.stores?.[0];
-
-  const navItems = [
-    { path: "/dashboard", label: "Dashboard", icon: LayoutDashboard, visible: true },
-    { path: "/sales/new", label: "POS Billing", icon: PlusCircle, visible: hasPermission("invoices.create") },
-    { path: "/sales", label: "Sales & Returns", icon: Receipt, visible: hasPermission("invoices.read") },
-    { path: "/products", label: "Products & Variants", icon: Package, visible: hasPermission("products.read") },
-    { path: "/inventory", label: "Inventory & Ledger", icon: Boxes, visible: hasPermission("inventory.read") },
-    { path: "/customers", label: "Customers", icon: Users, visible: hasPermission("customers.read") },
-    { path: "/reports", label: "Reports & Exports", icon: BarChart3, visible: hasPermission("reports.sales") },
-    { path: "/staff", label: "Staff & Roles", icon: Shield, visible: hasPermission("staff.read") },
-    { path: "/settings", label: "Shop Settings", icon: Settings, visible: hasPermission("settings.read") },
-    { path: "/help", label: "Plan, Export & Help", icon: HelpCircle, visible: true },
-  ].filter((item) => item.visible);
+  const navItems = getOwnerNavItems(hasPermission);
 
   return (
     <>
@@ -75,14 +54,7 @@ const Sidebar = ({ isSidebarOpen, setIsSidebarOpen }) => {
         <nav className="sidebar-nav">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive =
-              item.path === "/sales"
-                ? location.pathname === "/sales" ||
-                  (location.pathname.startsWith("/sales/") && location.pathname !== "/sales/new")
-                : location.pathname === item.path ||
-                  (item.path !== "/dashboard" &&
-                    item.path !== "/sales/new" &&
-                    location.pathname.startsWith(`${item.path}/`));
+            const isActive = isOwnerNavPathActive(location.pathname, item.path);
 
             return (
               <Link
@@ -101,10 +73,12 @@ const Sidebar = ({ isSidebarOpen, setIsSidebarOpen }) => {
         </nav>
 
         <div className="sidebar-footer">
-          <Link to="/sales/new" className="kn-pos-cta" onClick={() => setIsSidebarOpen(false)}>
-            <PlusCircle size={16} />
-            <span>Quick POS Bill</span>
-          </Link>
+          {hasPermission("invoices.create") && (
+            <Link to="/sales/new" className="kn-pos-cta" onClick={() => setIsSidebarOpen(false)}>
+              <PlusCircle size={16} />
+              <span>Quick POS Bill</span>
+            </Link>
+          )}
           <button type="button" onClick={handleLogout} className="nav-item logout-item">
             <span className="icon-wrapper">
               <LogOut size={18} />

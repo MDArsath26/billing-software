@@ -145,7 +145,7 @@ const ShopDetail = () => {
             <ArrowLeft size={14} />
             <span>Back to Shops</span>
           </button>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
             <h1 className="sa-page-title">{shop.name}</h1>
             <span className={statusClass}>{shop.status}</span>
           </div>

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Bell, CheckCheck, Menu } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import {
@@ -7,6 +7,12 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
 } from "../../services/api";
+import { useMobileViewport } from "../../hooks/useMobileViewport";
+import MobileBottomNav from "../Navigation/MobileBottomNav";
+import {
+  buildMobileOwnerNav,
+  isOwnerNavPathActive,
+} from "../Navigation/ownerNavConfig";
 import Sidebar from "./Sidebar";
 import "./Layout.css";
 
@@ -24,8 +30,10 @@ const ROUTE_TITLES = [
 ];
 
 const Layout = () => {
-  const { user, switchStore } = useAuth();
+  const { user, logout, switchStore, hasPermission } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
+  useMobileViewport();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
@@ -88,6 +96,24 @@ const Layout = () => {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isSidebarOpen, notifOpen]);
+
+  useEffect(() => {
+    if (!isSidebarOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isSidebarOpen]);
+
+  const activeStore =
+    user?.stores?.find((s) => s.store_id === user.active_store_id) || user?.stores?.[0];
+  const { primaryItems, moreItems } = buildMobileOwnerNav(user, hasPermission);
+
+  const handleMobileLogout = () => {
+    logout();
+    navigate("/login");
+  };
 
   const pageTitle =
     ROUTE_TITLES.find((r) => location.pathname.startsWith(r.prefix))?.title || "Kanakku Retail";
@@ -194,6 +220,23 @@ const Layout = () => {
           <Outlet />
         </main>
       </div>
+
+      <MobileBottomNav
+        primaryItems={primaryItems}
+        moreItems={moreItems}
+        pathname={location.pathname}
+        isActiveFn={isOwnerNavPathActive}
+        variant="owner"
+        workspaceLabel={activeStore?.store_name || user?.username || "Kanakku Shop"}
+        workspaceBadge={user?.role}
+        storeSwitcher={{
+          stores: user?.stores || [],
+          activeStoreId: user?.active_store_id,
+          onSwitchStore: switchStore,
+        }}
+        onLogout={handleMobileLogout}
+        logoutLabel="Sign Out"
+      />
     </div>
   );
 };

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Activity,
   CreditCard,
@@ -15,6 +15,8 @@ import {
   X,
 } from "lucide-react";
 import KanakkuLogo from "../Brand/KanakkuLogo";
+import { useMobileViewport } from "../../hooks/useMobileViewport";
+import MobileBottomNav from "../Navigation/MobileBottomNav";
 import {
   clearAdminSession,
   getAdminSessionUser,
@@ -22,18 +24,26 @@ import {
 import "../../pages/SuperAdmin/SuperAdmin.css";
 
 const NAV_ITEMS = [
-  { to: "/super-admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/super-admin/shops", label: "Shops Directory", icon: Store },
-  { to: "/super-admin/plans", label: "Plans & Matrix", icon: CreditCard },
-  { to: "/super-admin/support", label: "Support Queue", icon: LifeBuoy },
-  { to: "/super-admin/recovery", label: "Recovery Queue", icon: KeyRound },
-  { to: "/super-admin/audit", label: "Audit Trail", icon: FileClock },
-  { to: "/super-admin/settings", label: "Platform Settings", icon: Settings },
+  { to: "/super-admin/dashboard", label: "Dashboard", mobileLabel: "Dashboard", icon: LayoutDashboard },
+  { to: "/super-admin/shops", label: "Shops Directory", mobileLabel: "Shops", icon: Store },
+  { to: "/super-admin/plans", label: "Plans & Matrix", mobileLabel: "Plans", icon: CreditCard },
+  { to: "/super-admin/support", label: "Support Queue", mobileLabel: "Support", icon: LifeBuoy },
+  { to: "/super-admin/recovery", label: "Recovery Queue", mobileLabel: "Recovery", icon: KeyRound },
+  { to: "/super-admin/audit", label: "Audit Trail", mobileLabel: "Audit", icon: FileClock },
+  { to: "/super-admin/settings", label: "Platform Settings", mobileLabel: "Settings", icon: Settings },
 ];
+
+const ADMIN_PRIMARY_PATHS = new Set([
+  "/super-admin/dashboard",
+  "/super-admin/shops",
+  "/super-admin/support",
+]);
 
 const AdminLayout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  useMobileViewport();
   const adminUser = getAdminSessionUser();
 
   const handleLogout = () => {
@@ -43,14 +53,28 @@ const AdminLayout = () => {
 
   useEffect(() => {
     if (!sidebarOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
         setSidebarOpen(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [sidebarOpen]);
+
+  const mappedNav = NAV_ITEMS.map((item) => ({
+    path: item.to,
+    label: item.label,
+    mobileLabel: item.mobileLabel,
+    icon: item.icon,
+  }));
+  const mobilePrimaryItems = mappedNav.filter((item) => ADMIN_PRIMARY_PATHS.has(item.path));
+  const mobileMoreItems = mappedNav.filter((item) => !ADMIN_PRIMARY_PATHS.has(item.path));
 
   return (
     <div className="sa-root sa-shell">
@@ -167,6 +191,17 @@ const AdminLayout = () => {
           <Outlet />
         </main>
       </div>
+
+      <MobileBottomNav
+        primaryItems={mobilePrimaryItems}
+        moreItems={mobileMoreItems}
+        pathname={location.pathname}
+        variant="admin"
+        workspaceLabel={adminUser?.username || "SuperAdmin"}
+        workspaceBadge="Platform Admin"
+        onLogout={handleLogout}
+        logoutLabel="Exit Console"
+      />
     </div>
   );
 };

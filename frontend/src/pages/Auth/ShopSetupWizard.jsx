@@ -151,6 +151,20 @@ const ShopSetupWizard = () => {
 
       <main className="kn-auth-form-pane">
         <div className="kn-auth-card kn-auth-card--wide">
+          <div className="kn-auth-mobile-bar">
+            <KanakkuLogo dark={false} subtitle="" />
+            <button
+              type="button"
+              className="kn-auth-mobile-home"
+              onClick={() => {
+                logout();
+                navigate("/login");
+              }}
+            >
+              <LogOut size={14} />
+              <span>Sign out</span>
+            </button>
+          </div>
           <div className="kn-auth-header">
             <h2>
               <Store size={22} style={{ display: "inline", verticalAlign: "-4px", marginRight: "8px", color: "#17191F" }} />

@@ -934,3 +934,39 @@
     gap: 0.5rem;
   }
 }
+
+
+@media (max-width: 767px) {
+  .sa-mobile-menu-btn {
+    display: none;
+  }
+
+  .sa-content {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 639px) {
+  .sa-modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .sa-modal {
+    border-radius: 16px 16px 0 0;
+    max-width: 100%;
+    max-height: 88dvh;
+    padding-bottom: calc(1.1rem + env(safe-area-inset-bottom, 0px));
+    overscroll-behavior: contain;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
