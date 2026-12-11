@@ -1,0 +1,295 @@
+/* ==========================================================================
+   KANAKKU RECEIVE PAYMENT MODAL STYLES
+   Charcoal + Gold identity (no green brand styling)
+   ========================================================================== */
+
+.kn-pay-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.kn-pay-due-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+  border-radius: var(--kn-radius-md, 10px);
+  background: linear-gradient(135deg, var(--kn-obsidian, #0a0d12) 0%, var(--kn-charcoal, #1e293b) 100%);
+  color: #ffffff;
+  border: 1px solid rgba(245, 166, 35, 0.35);
+}
+
+.kn-pay-due-banner__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.kn-pay-due-banner__label {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.72);
+  font-weight: 600;
+}
+
+.kn-pay-due-banner__sub {
+  font-size: 0.8rem;
+  color: var(--kn-gold, #f5a623);
+  font-weight: 600;
+}
+
+.kn-pay-due-banner__amount {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--kn-gold, #f5a623);
+  font-variant-numeric: tabular-nums;
+}
+
+.kn-pay-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.kn-pay-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--kn-ink, #0f172a);
+}
+
+.kn-pay-methods {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.kn-pay-method-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0.55rem 0.65rem;
+  border-radius: var(--kn-radius-sm, 8px);
+  border: 1px solid var(--kn-border-strong, #cbd5e1);
+  background-color: var(--kn-surface, #ffffff);
+  color: var(--kn-ink, #0f172a);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.kn-pay-method-btn:hover:not(:disabled) {
+  border-color: var(--kn-charcoal, #1e293b);
+  background-color: var(--kn-surface-muted, #f8fafc);
+}
+
+.kn-pay-method-btn.is-active {
+  background: linear-gradient(135deg, var(--kn-obsidian, #0a0d12) 0%, var(--kn-charcoal, #1e293b) 100%);
+  color: var(--kn-gold, #f5a623);
+  border-color: var(--kn-gold, #f5a623);
+  box-shadow: 0 3px 10px rgba(10, 13, 18, 0.16);
+}
+
+.kn-pay-method-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.kn-pay-amount-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.kn-pay-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.kn-pay-currency-prefix {
+  position: absolute;
+  left: 0.85rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--kn-muted, #64748b);
+  pointer-events: none;
+}
+
+.kn-pay-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.55rem 0.85rem;
+  border-radius: var(--kn-radius-sm, 8px);
+  border: 1px solid var(--kn-border-strong, #cbd5e1);
+  background-color: var(--kn-surface, #ffffff);
+  color: var(--kn-ink, #0f172a);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.kn-pay-input--currency {
+  padding-left: 1.9rem;
+}
+
+.kn-pay-input:focus {
+  outline: none;
+  border-color: var(--kn-gold, #f5a623);
+  box-shadow: 0 0 0 3px rgba(245, 166, 35, 0.22);
+}
+
+.kn-pay-input:disabled,
+.kn-pay-input[readonly] {
+  background-color: var(--kn-surface-muted, #f8fafc);
+  color: var(--kn-muted, #475569);
+}
+
+.kn-pay-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.kn-pay-quick-chip {
+  min-height: 34px;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 166, 35, 0.55);
+  background-color: rgba(245, 166, 35, 0.12);
+  color: var(--kn-obsidian, #0a0d12);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.kn-pay-quick-chip:hover:not(:disabled) {
+  background-color: rgba(245, 166, 35, 0.24);
+}
+
+.kn-pay-quick-chip--neutral {
+  border-color: var(--kn-border-strong, #cbd5e1);
+  background-color: var(--kn-surface-muted, #f8fafc);
+  color: var(--kn-ink, #0f172a);
+}
+
+.kn-pay-quick-chip--neutral:hover:not(:disabled) {
+  background-color: #e2e8f0;
+}
+
+.kn-pay-split-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+  padding: 0.85rem;
+  border-radius: var(--kn-radius-sm, 8px);
+  background-color: var(--kn-surface-muted, #f8fafc);
+  border: 1px solid var(--kn-border, #e2e8f0);
+}
+
+.kn-pay-split-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.kn-pay-split-cell label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--kn-muted, #475569);
+}
+
+.kn-pay-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--kn-radius-sm, 8px);
+  background-color: var(--kn-surface-muted, #f8fafc);
+  border: 1px solid var(--kn-border, #e2e8f0);
+}
+
+.kn-pay-summary__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.88rem;
+  color: var(--kn-muted, #475569);
+}
+
+.kn-pay-summary__row strong {
+  color: var(--kn-ink, #0f172a);
+  font-variant-numeric: tabular-nums;
+}
+
+.kn-pay-summary__row--highlight {
+  padding-top: 0.45rem;
+  margin-top: 0.15rem;
+  border-top: 1px dashed var(--kn-border-strong, #cbd5e1);
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--kn-ink, #0f172a);
+}
+
+.kn-pay-summary__row--change strong {
+  color: #b45309;
+  background-color: rgba(245, 166, 35, 0.18);
+  padding: 0.15rem 0.5rem;
+  border-radius: 6px;
+}
+
+.kn-pay-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: var(--kn-radius-sm, 8px);
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.kn-pay-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  width: 100%;
+}
+
+@media (max-width: 639px) {
+  .kn-pay-methods {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kn-pay-split-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .kn-pay-due-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.35rem;
+  }
+
+  .kn-pay-footer {
+    flex-direction: column-reverse;
+  }
+
+  .kn-pay-footer .kn-btn {
+    width: 100%;
+  }
+}

@@ -1,12 +1,38 @@
 import React from "react";
 import "./InvoicePrint.css";
 
-const InvoicePrint = React.forwardRef(({ invoice, settings }, ref) => {
+const formatMoney = (value) => {
+  const num = Number.parseFloat(value ?? 0);
+  return Number.isFinite(num) ? num.toFixed(2) : "0.00";
+};
+
+const InvoicePrint = React.forwardRef(({ invoice, settings, payment = null }, ref) => {
   if (!invoice) return null;
 
   const receiptFormat = settings?.receipt_format || "A4";
   const isThermal = receiptFormat === "THERMAL_80MM" || receiptFormat === "THERMAL_58MM";
   const gstEnabled = Boolean(invoice.is_gst_enabled);
+  const paymentsList = Array.isArray(invoice.payments) ? invoice.payments : [];
+  const activePayment =
+    payment || (paymentsList.length === 1 ? paymentsList[0] : null);
+  const hasPaymentTracking = Boolean(
+    invoice.payment_tracking_initialized || paymentsList.length > 0 || payment
+  );
+  const receiptNo = activePayment?.receipt_no || invoice.latest_receipt_no;
+  const displayMethod = activePayment?.payment_method || invoice.payment_method;
+  const splitMap =
+    displayMethod === "SPLIT" && activePayment?.split_payments
+      ? activePayment.split_payments
+      : displayMethod === "SPLIT" && invoice.split_payments
+      ? invoice.split_payments
+      : null;
+  const amountCollected = activePayment
+    ? activePayment.amount_tendered
+    : invoice.total_received;
+  const changeAmount = activePayment
+    ? activePayment.change_amount
+    : invoice.last_change_amount;
+  const balanceDue = invoice.balance_due;
 
   return (
     <div
@@ -45,6 +71,20 @@ const InvoicePrint = React.forwardRef(({ invoice, settings }, ref) => {
                 <td>Status:</td>
                 <td>{invoice.status || "COMPLETED"}</td>
               </tr>
+              {hasPaymentTracking && receiptNo && (
+                <tr>
+                  <td>Receipt No:</td>
+                  <td>
+                    <strong>{receiptNo}</strong>
+                  </td>
+                </tr>
+              )}
+              {hasPaymentTracking && invoice.payment_status && (
+                <tr>
+                  <td>Payment:</td>
+                  <td>{invoice.payment_status}</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -129,6 +169,54 @@ const InvoicePrint = React.forwardRef(({ invoice, settings }, ref) => {
             <span>Grand Total:</span>
             <span>₹{parseFloat(invoice.total || 0).toFixed(2)}</span>
           </div>
+          {hasPaymentTracking && (
+            <div className="payment-summary-block">
+              {payment && invoice.invoice_no && (
+                <div className="row">
+                  <span>Invoice Ref:</span>
+                  <span>{invoice.invoice_no}</span>
+                </div>
+              )}
+              {displayMethod && (
+                <div className="row">
+                  <span>Payment Method:</span>
+                  <span>{displayMethod}</span>
+                </div>
+              )}
+              {splitMap && Object.keys(splitMap).length > 0 && (
+                <div className="row payment-split-note">
+                  <span>Split Details:</span>
+                  <span>
+                    {Object.entries(splitMap)
+                      .map(([k, v]) => `${k} ₹${formatMoney(v)}`)
+                      .join(" • ")}
+                  </span>
+                </div>
+              )}
+              <div className="row">
+                <span>{payment ? "Receipt Received:" : "Amount Received:"}</span>
+                <span>₹{formatMoney(amountCollected)}</span>
+              </div>
+              {Number.parseFloat(changeAmount || 0) > 0 && (
+                <div className="row">
+                  <span>Change Given:</span>
+                  <span>₹{formatMoney(changeAmount)}</span>
+                </div>
+              )}
+              {payment && invoice.total_received !== undefined && (
+                <div className="row">
+                  <span>Total Received:</span>
+                  <span>₹{formatMoney(invoice.total_received)}</span>
+                </div>
+              )}
+              {Number.parseFloat(balanceDue || 0) > 0 && (
+                <div className="row payment-balance-due">
+                  <span>Balance Due:</span>
+                  <span>₹{formatMoney(balanceDue)}</span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

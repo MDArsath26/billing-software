@@ -152,7 +152,25 @@ const InvoiceList = () => {
                             </span>
                           </td>
                           <td>
-                            <span className="kn-pill kn-pill--neutral">{inv.payment_method}</span>
+                            <div className="flex flex-wrap gap-1 items-center">
+                              <span className="kn-pill kn-pill--neutral">{inv.payment_method}</span>
+                              {inv.payment_tracking_initialized && inv.payment_status && (
+                                <span
+                                  className={`kn-pill ${
+                                    inv.payment_status === "PAID" ||
+                                    inv.payment_status === "PARTIALLY_REFUNDED"
+                                      ? "kn-pill--warning"
+                                      : inv.payment_status === "PARTIAL"
+                                      ? "kn-pill--info"
+                                      : inv.payment_status === "REFUNDED"
+                                      ? "kn-pill--danger"
+                                      : "kn-pill--neutral"
+                                  }`}
+                                >
+                                  {inv.payment_status.replace(/_/g, " ")}
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="font-bold tabular-nums">
                             ₹{parseFloat(inv.total).toFixed(2)}

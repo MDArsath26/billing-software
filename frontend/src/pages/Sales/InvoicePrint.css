@@ -140,3 +140,56 @@
     font-size: 0.85rem;
     color: #777;
 }
+
+.payment-summary-block {
+    margin-top: 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px dashed #bbb;
+}
+
+.payment-summary-block .row {
+    font-size: 0.9rem;
+    padding: 0.35rem 0;
+}
+
+.payment-split-note span:last-child {
+    text-align: right;
+    font-size: 0.8rem;
+}
+
+.payment-balance-due {
+    font-weight: 700;
+    color: #111;
+}
+
+.print-thermal {
+    margin: 0 auto;
+    padding: 0.75rem;
+}
+
+.print-thermal .print-header {
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.print-thermal .invoice-info h2,
+.print-thermal .invoice-info table td {
+    text-align: left;
+    padding-left: 0;
+    padding-right: 0.5rem;
+}
+
+.print-thermal .totals-box {
+    width: 100%;
+}
+
+.print-thermal .print-table th,
+.print-thermal .print-table td {
+    padding: 0.3rem 0.2rem;
+    font-size: 0.85em;
+}
+
+.print-thermal .terms-section {
+    margin-top: 1.5rem;
+}

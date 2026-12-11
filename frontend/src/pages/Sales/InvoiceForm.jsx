@@ -1,26 +1,49 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Ban, Layers, Printer, RotateCcw, Save, Search, Trash2, X } from "lucide-react";
+import { ArrowLeft, Ban, Banknote, Layers, Printer, RotateCcw, Save, Search, Trash2, X } from "lucide-react";
 import { useReactToPrint } from "react-to-print";
 import QuantityStepper from "../../components/QuantityStepper/QuantityStepper";
+import PaymentHistoryCard from "../../components/Sales/PaymentHistoryCard";
+import ReceivePaymentModal from "../../components/Sales/ReceivePaymentModal";
+import ReceiptPreviewModal from "../../components/Sales/ReceiptPreviewModal";
+import {
+  extractApiErrorMessage,
+  parseCurrencyToPaise,
+} from "../../components/Sales/paymentUtils";
+import { StatusBadge, useToast } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
-import api from "../../services/api";
+import api, { collectInvoicePayment, getInvoicePayments } from "../../services/api";
 import InvoicePrint from "./InvoicePrint";
 import "./Sales.css";
 
 const InvoiceForm = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const toast = useToast();
   const { hasPermission } = useAuth();
   const isEditMode = Boolean(id);
+  const canCreate = hasPermission("invoices.create");
   const canReturn = hasPermission("invoices.return");
 
   const componentRef = useRef(null);
+  const isMountedRef = useRef(true);
+  const activeInvoiceIdRef = useRef(id);
   const idempotencyKeyRef = useRef(
     typeof crypto !== "undefined" && crypto.randomUUID
       ? crypto.randomUUID()
       : `inv-${Date.now()}-${Math.random().toString(36).slice(2)}`
   );
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    activeInvoiceIdRef.current = id;
+  }, [id]);
 
   const handlePrint = useReactToPrint({
     contentRef: componentRef,
@@ -67,6 +90,16 @@ const InvoiceForm = () => {
 
   // Clothing Variant Picker Modal
   const [variantPickerProduct, setVariantPickerProduct] = useState(null);
+
+  // Initial Checkout Payment & Receipt Preview Modals
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [receiptPreviewOpen, setReceiptPreviewOpen] = useState(false);
+  const [createdInvoice, setCreatedInvoice] = useState(null);
+
+  // Invoice Detail Subsequent Payment & Per-Payment Receipt Preview Modals
+  const [detailPaymentModalOpen, setDetailPaymentModalOpen] = useState(false);
+  const [detailReceiptModalOpen, setDetailReceiptModalOpen] = useState(false);
+  const [selectedReceiptPayment, setSelectedReceiptPayment] = useState(null);
 
   // Return & Cancel Modals (View Mode)
   const [returnModalOpen, setReturnModalOpen] = useState(false);
@@ -409,13 +442,60 @@ const InvoiceForm = () => {
     setShowCustomerDropdown(false);
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     setError("");
     if (formData.items.length === 0) {
       setError("Please add at least one item to create a bill.");
       return;
     }
+    setPaymentModalOpen(true);
+  };
+
+  const resetPosForNewSale = useCallback(() => {
+    setReceiptPreviewOpen(false);
+    setCreatedInvoice(null);
+    setPaymentModalOpen(false);
+    setError("");
+    setSearchTerm("");
+    setCustomerSearchTerm("");
+    setShowCustomerDropdown(false);
+    idempotencyKeyRef.current =
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `inv-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    setFormData({
+      customer_id: null,
+      customer_name: "",
+      customer_phone: "",
+      customer_address: "",
+      payment_method: "CASH",
+      is_gst_enabled: Boolean(storeSettings?.gst_enabled),
+      tax_inclusive: Boolean(storeSettings?.tax_inclusive),
+      gst_type: storeSettings?.gst_type || "INTRA_STATE",
+      items: [],
+      subtotal: 0,
+      tax_amount: 0,
+      cgst_amount: 0,
+      sgst_amount: 0,
+      igst_amount: 0,
+      discount_amount: 0,
+      total: 0,
+      invoice_no: "",
+      status: "COMPLETED",
+      returns: [],
+      created_at: new Date().toISOString(),
+    });
+  }, [storeSettings]);
+
+  const handleConfirmInitialPayment = async ({
+    amount_received,
+    payment_method,
+    split_payments,
+    notes,
+    idempotencyKey,
+  }) => {
+    setError("");
     setLoading(true);
     try {
       const payload = {
@@ -426,7 +506,10 @@ const InvoiceForm = () => {
         customer_name: formData.customer_name,
         customer_phone: formData.customer_phone,
         customer_address: formData.customer_address,
-        payment_method: formData.payment_method,
+        payment_method,
+        ...(payment_method === "SPLIT" && split_payments ? { split_payments } : {}),
+        amount_received,
+        ...(notes ? { payment_notes: notes } : {}),
         discount_amount: formData.discount_amount,
         items: formData.items.map((it) => ({
           product_id: it.product_id,
@@ -435,11 +518,16 @@ const InvoiceForm = () => {
         })),
       };
       const res = await api.post("/api/invoices/", payload, {
-        headers: { "Idempotency-Key": idempotencyKeyRef.current },
+        headers: { "Idempotency-Key": idempotencyKey || idempotencyKeyRef.current },
       });
-      navigate(`/sales/${res.data.id}`);
+      setCreatedInvoice(res.data);
+      setPaymentModalOpen(false);
+      setReceiptPreviewOpen(true);
+      toast?.success?.(`Invoice ${res.data.invoice_no} created`);
+      api.get("/api/products/").then((pRes) => setProducts(pRes.data)).catch(() => {});
     } catch (err) {
-      setError(err?.response?.data?.detail || "Failed to create invoice.");
+      setError(extractApiErrorMessage(err, "Failed to create invoice."));
+      throw err;
     } finally {
       setLoading(false);
     }
@@ -511,6 +599,98 @@ const InvoiceForm = () => {
     }
   };
 
+  const handleCollectSubsequentPayment = async ({
+    amount_received,
+    payment_method,
+    split_payments,
+    notes,
+    idempotencyKey,
+  }) => {
+    setError("");
+    setLoading(true);
+    try {
+      const payload = {
+        amount_received,
+        payment_method,
+        ...(payment_method === "SPLIT" && split_payments ? { split_payments } : {}),
+        ...(notes ? { notes } : {}),
+      };
+      const res = await collectInvoicePayment(id, payload, {
+        headers: { "Idempotency-Key": idempotencyKey },
+      });
+      const updatedInv = res.data?.invoice;
+      const newPayment = res.data?.payment || null;
+
+      if (updatedInv) {
+        setFormData((prev) => ({
+          ...prev,
+          ...updatedInv,
+          customer_name: updatedInv.customer_name || "",
+          customer_phone: updatedInv.customer_phone || "",
+          customer_address: updatedInv.customer_address || "",
+          subtotal: parseFloat(updatedInv.subtotal || 0),
+          tax_amount: parseFloat(updatedInv.tax_amount || 0),
+          cgst_amount: parseFloat(updatedInv.cgst_amount || 0),
+          sgst_amount: parseFloat(updatedInv.sgst_amount || 0),
+          igst_amount: parseFloat(updatedInv.igst_amount || 0),
+          discount_amount: parseFloat(updatedInv.discount_amount || 0),
+          total: parseFloat(updatedInv.total || 0),
+          items: (updatedInv.items || []).map((it) => ({
+            ...it,
+            unit_price: parseFloat(it.unit_price || 0),
+            gst_rate: parseFloat(it.gst_rate || 0),
+            line_total: parseFloat(it.line_total || 0),
+          })),
+          returns: prev.returns || [],
+        }));
+      }
+
+      setDetailPaymentModalOpen(false);
+      setSelectedReceiptPayment(newPayment);
+      setDetailReceiptModalOpen(Boolean(newPayment));
+      toast?.success?.(
+        newPayment?.receipt_no
+          ? `Payment ${newPayment.receipt_no} recorded`
+          : "Payment recorded"
+      );
+
+      const requestInvoiceId = id;
+      getInvoicePayments(id)
+        .then((pRes) => {
+          if (!isMountedRef.current || activeInvoiceIdRef.current !== requestInvoiceId) {
+            return;
+          }
+          if (pRes?.data) {
+            setFormData((prev) => ({
+              ...prev,
+              payment_status: pRes.data.payment_status ?? prev.payment_status,
+              total_received: pRes.data.total_received ?? prev.total_received,
+              gross_received: pRes.data.gross_received ?? prev.gross_received,
+              total_refunded: pRes.data.total_refunded ?? prev.total_refunded,
+              total_balance_adjusted:
+                pRes.data.total_balance_adjusted ?? prev.total_balance_adjusted,
+              total_returned_value:
+                pRes.data.total_returned_value ?? prev.total_returned_value,
+              net_collected: pRes.data.net_collected ?? prev.net_collected,
+              net_bill_payable: pRes.data.net_bill_payable ?? prev.net_bill_payable,
+              balance_due: pRes.data.balance_due ?? prev.balance_due,
+              refundable_balance:
+                pRes.data.refundable_balance ?? prev.refundable_balance,
+              payments: Array.isArray(pRes.data.payments)
+                ? pRes.data.payments
+                : prev.payments,
+            }));
+          }
+        })
+        .catch(() => {});
+    } catch (err) {
+      setError(extractApiErrorMessage(err, "Failed to record payment."));
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className={`page-container ${!isEditMode ? "kn-pos-page" : ""}`}>
       <div className="page-header flex-wrap gap-3">
@@ -526,23 +706,54 @@ const InvoiceForm = () => {
                 : "POS Counter Checkout"}
             </h1>
             {isEditMode && (
-              <span
-                className={`kn-pill ${
-                  formData.status === "CANCELLED"
-                    ? "kn-pill--danger"
-                    : formData.status?.includes("RETURN")
-                    ? "kn-pill--warning"
-                    : "kn-pill--success"
-                }`}
-              >
-                {formData.status}
-              </span>
+              <div className="flex flex-wrap items-center gap-2 mt-1">
+                <span
+                  className={`kn-pill ${
+                    formData.status === "CANCELLED"
+                      ? "kn-pill--danger"
+                      : formData.status?.includes("RETURN")
+                      ? "kn-pill--warning"
+                      : "kn-pill--success"
+                  }`}
+                >
+                  {formData.status}
+                </span>
+                {formData.payment_tracking_initialized && formData.payment_status && (
+                  <StatusBadge
+                    variant={
+                      formData.payment_status === "PAID" ||
+                      formData.payment_status === "PARTIALLY_REFUNDED"
+                        ? "warning"
+                        : formData.payment_status === "PARTIAL"
+                        ? "info"
+                        : formData.payment_status === "REFUNDED"
+                        ? "danger"
+                        : "neutral"
+                    }
+                  >
+                    {`PAYMENT: ${formData.payment_status.replace(/_/g, " ")}`}
+                  </StatusBadge>
+                )}
+              </div>
             )}
           </div>
         </div>
 
         {isEditMode && (
           <div className="flex flex-wrap gap-2">
+            {canCreate &&
+              formData.payment_tracking_initialized &&
+              formData.status !== "CANCELLED" &&
+              (parseCurrencyToPaise(formData.balance_due) || 0) > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setDetailPaymentModalOpen(true)}
+                  className="btn btn-gold"
+                >
+                  <Banknote size={17} />
+                  <span>Receive Additional Payment</span>
+                </button>
+              )}
             <button type="button" onClick={handlePrint} className="btn btn-primary">
               <Printer size={17} />
               <span>Print Receipt</span>
@@ -580,7 +791,42 @@ const InvoiceForm = () => {
 
       <form id="kn-pos-checkout-form" onSubmit={handleSubmit} className="invoice-grid">
         <div className="card p-6">
-          {!isEditMode && (
+          {isEditMode && (
+        <>
+          <PaymentHistoryCard
+            invoice={formData}
+            canCollectPayment={canCreate}
+            onReceivePayment={() => setDetailPaymentModalOpen(true)}
+            onViewReceipt={(pay) => {
+              setSelectedReceiptPayment(pay);
+              setDetailReceiptModalOpen(true);
+            }}
+          />
+          <ReceivePaymentModal
+            isOpen={detailPaymentModalOpen}
+            onClose={() => setDetailPaymentModalOpen(false)}
+            mode="subsequent"
+            amountDue={formData.balance_due || "0.00"}
+            invoiceNo={formData.invoice_no}
+            invoiceStatus={formData.status}
+            submitting={loading}
+            onConfirm={handleCollectSubsequentPayment}
+          />
+          <ReceiptPreviewModal
+            isOpen={detailReceiptModalOpen}
+            onClose={() => {
+              setDetailReceiptModalOpen(false);
+              setSelectedReceiptPayment(null);
+            }}
+            invoice={formData}
+            payment={selectedReceiptPayment}
+            settings={storeSettings}
+            mode="detail"
+          />
+        </>
+      )}
+
+      {!isEditMode && (
             <div className="form-group mb-4 search-input-wrapper">
               <div className="category-filters mb-3">
                 <div className="flex gap-2 overflow-x-auto pb-2">
@@ -764,7 +1010,42 @@ const InvoiceForm = () => {
                     <td className="font-semibold tabular-nums">
                       ₹{Number(item.line_total || 0).toFixed(2)}
                     </td>
-                      {!isEditMode && (
+                      {isEditMode && (
+        <>
+          <PaymentHistoryCard
+            invoice={formData}
+            canCollectPayment={canCreate}
+            onReceivePayment={() => setDetailPaymentModalOpen(true)}
+            onViewReceipt={(pay) => {
+              setSelectedReceiptPayment(pay);
+              setDetailReceiptModalOpen(true);
+            }}
+          />
+          <ReceivePaymentModal
+            isOpen={detailPaymentModalOpen}
+            onClose={() => setDetailPaymentModalOpen(false)}
+            mode="subsequent"
+            amountDue={formData.balance_due || "0.00"}
+            invoiceNo={formData.invoice_no}
+            invoiceStatus={formData.status}
+            submitting={loading}
+            onConfirm={handleCollectSubsequentPayment}
+          />
+          <ReceiptPreviewModal
+            isOpen={detailReceiptModalOpen}
+            onClose={() => {
+              setDetailReceiptModalOpen(false);
+              setSelectedReceiptPayment(null);
+            }}
+            invoice={formData}
+            payment={selectedReceiptPayment}
+            settings={storeSettings}
+            mode="detail"
+          />
+        </>
+      )}
+
+      {!isEditMode && (
                         <td>
                           <button
                             type="button"
@@ -910,7 +1191,42 @@ const InvoiceForm = () => {
               <span className="tabular-nums">₹{Number(formData.total || 0).toFixed(2)}</span>
             </div>
 
-            {!isEditMode && (
+            {isEditMode && (
+        <>
+          <PaymentHistoryCard
+            invoice={formData}
+            canCollectPayment={canCreate}
+            onReceivePayment={() => setDetailPaymentModalOpen(true)}
+            onViewReceipt={(pay) => {
+              setSelectedReceiptPayment(pay);
+              setDetailReceiptModalOpen(true);
+            }}
+          />
+          <ReceivePaymentModal
+            isOpen={detailPaymentModalOpen}
+            onClose={() => setDetailPaymentModalOpen(false)}
+            mode="subsequent"
+            amountDue={formData.balance_due || "0.00"}
+            invoiceNo={formData.invoice_no}
+            invoiceStatus={formData.status}
+            submitting={loading}
+            onConfirm={handleCollectSubsequentPayment}
+          />
+          <ReceiptPreviewModal
+            isOpen={detailReceiptModalOpen}
+            onClose={() => {
+              setDetailReceiptModalOpen(false);
+              setSelectedReceiptPayment(null);
+            }}
+            invoice={formData}
+            payment={selectedReceiptPayment}
+            settings={storeSettings}
+            mode="detail"
+          />
+        </>
+      )}
+
+      {!isEditMode && (
               <button
                 type="submit"
                 className="btn btn-primary w-full mt-4"
@@ -923,6 +1239,41 @@ const InvoiceForm = () => {
           </div>
         </div>
       </form>
+
+      {isEditMode && (
+        <>
+          <PaymentHistoryCard
+            invoice={formData}
+            canCollectPayment={canCreate}
+            onReceivePayment={() => setDetailPaymentModalOpen(true)}
+            onViewReceipt={(pay) => {
+              setSelectedReceiptPayment(pay);
+              setDetailReceiptModalOpen(true);
+            }}
+          />
+          <ReceivePaymentModal
+            isOpen={detailPaymentModalOpen}
+            onClose={() => setDetailPaymentModalOpen(false)}
+            mode="subsequent"
+            amountDue={formData.balance_due || "0.00"}
+            invoiceNo={formData.invoice_no}
+            invoiceStatus={formData.status}
+            submitting={loading}
+            onConfirm={handleCollectSubsequentPayment}
+          />
+          <ReceiptPreviewModal
+            isOpen={detailReceiptModalOpen}
+            onClose={() => {
+              setDetailReceiptModalOpen(false);
+              setSelectedReceiptPayment(null);
+            }}
+            invoice={formData}
+            payment={selectedReceiptPayment}
+            settings={storeSettings}
+            mode="detail"
+          />
+        </>
+      )}
 
       {!isEditMode && (
         <div className="kn-sticky-mobile-bar kn-pos-sticky-bar">
@@ -1149,6 +1500,67 @@ const InvoiceForm = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {isEditMode && (
+        <>
+          <PaymentHistoryCard
+            invoice={formData}
+            canCollectPayment={canCreate}
+            onReceivePayment={() => setDetailPaymentModalOpen(true)}
+            onViewReceipt={(pay) => {
+              setSelectedReceiptPayment(pay);
+              setDetailReceiptModalOpen(true);
+            }}
+          />
+          <ReceivePaymentModal
+            isOpen={detailPaymentModalOpen}
+            onClose={() => setDetailPaymentModalOpen(false)}
+            mode="subsequent"
+            amountDue={formData.balance_due || "0.00"}
+            invoiceNo={formData.invoice_no}
+            invoiceStatus={formData.status}
+            submitting={loading}
+            onConfirm={handleCollectSubsequentPayment}
+          />
+          <ReceiptPreviewModal
+            isOpen={detailReceiptModalOpen}
+            onClose={() => {
+              setDetailReceiptModalOpen(false);
+              setSelectedReceiptPayment(null);
+            }}
+            invoice={formData}
+            payment={selectedReceiptPayment}
+            settings={storeSettings}
+            mode="detail"
+          />
+        </>
+      )}
+
+      {!isEditMode && (
+        <>
+          <ReceivePaymentModal
+            isOpen={paymentModalOpen}
+            onClose={() => setPaymentModalOpen(false)}
+            mode="initial"
+            amountDue={Number(formData.total || 0).toFixed(2)}
+            defaultMethod={formData.payment_method}
+            submitting={loading}
+            onConfirm={handleConfirmInitialPayment}
+          />
+          <ReceiptPreviewModal
+            isOpen={receiptPreviewOpen}
+            onClose={resetPosForNewSale}
+            invoice={createdInvoice}
+            settings={storeSettings}
+            mode="initial"
+            onNewSale={resetPosForNewSale}
+            onViewInvoice={(inv) => {
+              setReceiptPreviewOpen(false);
+              if (inv?.id) navigate(`/sales/${inv.id}`);
+            }}
+          />
+        </>
       )}
 
       <div style={{ display: "none" }}>

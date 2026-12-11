@@ -50,6 +50,13 @@ class InvoiceItem(EmbeddedDocument):
 
 class Invoice(TenantScopedDocument):
     STATUS_CHOICES = ("COMPLETED", "CANCELLED", "PARTIALLY_RETURNED", "RETURNED")
+    PAYMENT_STATUS_CHOICES = (
+        "UNPAID",
+        "PARTIAL",
+        "PAID",
+        "PARTIALLY_REFUNDED",
+        "REFUNDED",
+    )
 
     invoice_no = StringField(required=True)
     financial_year = StringField(default="")
@@ -66,6 +73,17 @@ class Invoice(TenantScopedDocument):
 
     payment_method = StringField(default="CASH")  # CASH/UPI/CARD/SPLIT
     split_payments = DictField(default=dict)
+
+    payment_tracking_initialized = BooleanField(default=False)
+    payment_status = StringField(choices=PAYMENT_STATUS_CHOICES, default="UNPAID")
+    total_received = DecimalField(default=0, precision=2, min_value=0)
+    total_refunded = DecimalField(default=0, precision=2, min_value=0)
+    total_balance_adjusted = DecimalField(default=0, precision=2, min_value=0)
+    total_returned_value = DecimalField(default=0, precision=2, min_value=0)
+    balance_due = DecimalField(default=0, precision=2, min_value=0)
+    last_change_amount = DecimalField(default=0, precision=2, min_value=0)
+    payment_lock_token = StringField(default="", null=True)
+    payment_lock_expires_at = DateTimeField(null=True, default=None)
 
     subtotal = DecimalField(default=0, precision=2)
     tax_amount = DecimalField(default=0, precision=2)
@@ -117,6 +135,8 @@ class InvoiceReturn(TenantScopedDocument):
     invoice_no = StringField(required=True)
     return_type = StringField(choices=RETURN_TYPES, default="RETURN")
     refund_method = StringField(default="CASH")
+    returned_item_value = DecimalField(default=0, precision=2, min_value=0)
+    balance_adjustment_amount = DecimalField(default=0, precision=2, min_value=0)
     total_refund = DecimalField(default=0, precision=2, min_value=0)
     tax_refund = DecimalField(default=0, precision=2, min_value=0)
     reason = StringField(default="", max_length=500)
@@ -132,4 +152,37 @@ class InvoiceReturn(TenantScopedDocument):
             ("store_id", "-created_at"),
         ],
         "ordering": ["-created_at"],
+    }
+
+
+class InvoicePayment(TenantScopedDocument):
+    """Immutable append-only payment receipt record linked to an Invoice."""
+
+    PAYMENT_METHODS = ("CASH", "UPI", "CARD", "SPLIT")
+
+    receipt_no = StringField(required=True)
+    invoice_id = StringField(required=True)
+    invoice_no = StringField(required=True)
+    payment_method = StringField(choices=PAYMENT_METHODS, required=True, default="CASH")
+    split_payments = DictField(default=dict)
+    amount_tendered = DecimalField(required=True, precision=2, min_value=0)
+    applied_amount = DecimalField(required=True, precision=2, min_value=0)
+    change_amount = DecimalField(default=0, precision=2, min_value=0)
+    notes = StringField(default="", max_length=300)
+    idempotency_key = StringField(null=True, default=None, max_length=128)
+    collected_by = StringField(required=True)
+    created_at = DateTimeField(default=datetime.utcnow)
+
+    meta = {
+        "collection": "invoice_payments",
+        "indexes": [
+            {"fields": ["store_id", "receipt_no"], "unique": True},
+            ("store_id", "invoice_id", "created_at"),
+            {
+                "fields": ["store_id", "invoice_id", "idempotency_key"],
+                "unique": True,
+                "partialFilterExpression": {"idempotency_key": {"$type": "string"}},
+            },
+        ],
+        "ordering": ["created_at"],
     }
