@@ -164,6 +164,13 @@ const ForgotPassword = () => {
 
       <main className="kn-auth-form-pane">
         <div className="kn-auth-card kn-auth-card--wide">
+          <div className="kn-auth-mobile-bar">
+            <KanakkuLogo dark={false} subtitle="" />
+            <Link to="/login" className="kn-auth-mobile-home">
+              <ArrowLeft size={14} />
+              <span>Sign In</span>
+            </Link>
+          </div>
           <div className="kn-auth-header">
             <h2>Account &amp; Password Recovery</h2>
             <p>Choose support recovery for unverified emails, or automated OTP for verified contacts</p>

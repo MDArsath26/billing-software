@@ -159,6 +159,13 @@ const Register = () => {
 
       <main className="kn-auth-form-pane">
         <div className="kn-auth-card">
+          <div className="kn-auth-mobile-bar">
+            <KanakkuLogo dark={false} subtitle="" />
+            <Link to="/" className="kn-auth-mobile-home">
+              <ArrowLeft size={14} />
+              <span>Home</span>
+            </Link>
+          </div>
           <div className="kn-auth-header">
             <h2>Create your Kanakku account</h2>
             <p>Step 1 of 2 — Enter your owner details to set up your retail shop</p>

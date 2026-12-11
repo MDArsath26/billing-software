@@ -296,7 +296,7 @@ const CustomerList = () => {
                 <X size={16} />
               </button>
             </div>
-            <div className="kn-alert kn-alert--info flex justify-between">
+            <div className="kn-alert kn-alert--info flex justify-between flex-wrap gap-2">
               <span>Invoices: <strong>{historyData.invoice_count}</strong></span>
               <span>Total Spend: <strong className="tabular-nums">₹{historyData.total_spend}</strong></span>
             </div>

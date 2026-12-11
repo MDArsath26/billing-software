@@ -378,3 +378,14 @@
         width: 100%;
     }
 }
+
+
+@media (max-width: 767px) {
+  .kn-simple-product-shell {
+    padding-bottom: 4.75rem;
+  }
+
+  .kn-product-sticky-bar .btn {
+    min-height: 42px;
+  }
+}

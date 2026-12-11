@@ -154,7 +154,7 @@ const StaffManagement = () => {
                         <select
                           value={m.role}
                           onChange={(e) => handleRoleChange(m, e.target.value)}
-                          style={{ width: "auto" }}
+                          style={{ width: "auto", minWidth: "118px" }}
                         >
                           <option value="OWNER">OWNER</option>
                           <option value="MANAGER">MANAGER</option>

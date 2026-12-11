@@ -343,3 +343,21 @@
     max-width: none;
   }
 }
+
+
+@media (max-width: 767px) {
+  .menu-btn {
+    display: none;
+  }
+
+  .content-area {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .kn-role-pill {
+    max-width: 108px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

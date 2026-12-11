@@ -153,3 +153,28 @@
 .input-wrapper input::placeholder {
     color: #9ca3af;
 }
+
+
+@media (max-width: 767px) {
+  .kn-pos-page {
+    padding-bottom: 5rem;
+  }
+
+  .kn-pos-sticky-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .kn-pos-sticky-count {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #64748b;
+  }
+
+  .kn-pos-sticky-total {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #0f172a;
+  }
+}

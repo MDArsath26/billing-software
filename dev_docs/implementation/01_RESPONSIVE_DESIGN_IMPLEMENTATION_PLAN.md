@@ -216,3 +216,38 @@ Apply KANAKKU's Autopilot-First Product Principles to any supporting behaviour i
 - Implement in small, reviewable phases.
 - Do not commit, push, deploy, or change production configuration/data without explicit approval.
 - Update this plan with actual files, tests, screenshots and verification results as implementation progresses.
+
+
+---
+
+## 15. Implementation Log & Verification Status
+
+### Implemented Features
+- **Viewport & Global Foundation (`frontend/index.html`, `frontend/src/styles/kanakku.css`, `frontend/src/hooks/useMobileViewport.js`):**
+  - Added `viewport-fit=cover` for notched mobile safe areas.
+  - Added `useMobileViewport()` to track mobile viewport (`<= 767px`) and soft-keyboard state (`visualViewport` + focused editable fields), toggling `body.kn-keyboard-open` to hide fixed bottom bars while typing.
+  - Upgraded `.kn-modal-backdrop` / `.kn-modal` and `.sa-modal-backdrop` / `.sa-modal` on `< 640px` to bottom-sheet dialogs (`border-radius: 16px 16px 0 0`, `max-height: 88dvh`, safe-area bottom padding, `overscroll-behavior: contain`).
+  - Added `.kn-sticky-mobile-bar`, accessible `:focus-visible` gold outlines, and `@media (prefers-reduced-motion: reduce)`.
+- **Role-Aware Mobile Navigation & Tablet Drawer (`MobileBottomNav.jsx`, `MobileBottomNav.css`, `ownerNavConfig.js`, `Layout.jsx`, `Layout.css`, `Sidebar.jsx`, `AdminLayout.jsx`, `SuperAdmin.css`):**
+  - Shop Owner / Manager (`< 768px`): fixed bottom bar (`Home | Products | New Sale | Customers | More`) with gold CTA and permission-filtered `More` bottom sheet (secondary routes, multi-store switcher, Sign Out).
+  - Cashier (`< 768px`): fixed bottom bar (`Home | New Sale | Sales | More`) with permission-filtered `More` sheet (excludes `/staff` and unpermitted modules).
+  - Super Admin (`< 768px`): dark obsidian/gold bottom bar (`Dashboard | Shops | Support | More`) with `More` sheet (`Plans & Matrix`, `Recovery Queue`, `Audit Trail`, `Platform Settings`, `Exit Console`).
+  - Tablet (`768px–1023px`): preserves collapsible slide-in sidebar drawer with backdrop & `Escape` dismissal and body scroll lock.
+  - Desktop (`>= 1024px`): preserves existing desktop sidebar and workflows intact.
+- **POS & Product Form Sticky Mobile Actions (`InvoiceForm.jsx`, `Sales.css`, `ProductForm.jsx`, `Products.css`):**
+  - Added sticky mobile checkout bar above bottom nav on `/sales/new` showing live item count, `Grand Total`, and `Issue Invoice` submit button (`form="kn-pos-checkout-form"`).
+  - Added sticky mobile `Cancel` / `Save` bar on `ProductForm.jsx` (`form="kn-product-form"`).
+- **Auth, Onboarding, Admin & Shop Screen Refinements (`Register.jsx`, `ForgotPassword.jsx`, `ResetPassword.jsx`, `ShopSetupWizard.jsx`, `Login.css`, `ShopDetail.jsx`, `CustomerList.jsx`, `StaffManagement.jsx`):**
+  - Added `.kn-auth-mobile-bar` mobile brand + navigation header across `Register`, `ForgotPassword`, `ResetPassword`, and `ShopSetupWizard`.
+  - Added flex wrapping on `ShopDetail` header badge row and `CustomerList` purchase history summary alert, plus `minWidth` on `StaffManagement` role select.
+
+### Automated Checks Executed
+- `npm run lint` (`eslint .`): **Passed** (0 errors, 0 warnings).
+- `npm run build` (`vite build`): **Passed** (`dist/` built cleanly).
+- Backend regression checks (temporary isolated SQLite + MongoDB):
+  - `manage.py check`: **Passed** (0 issues).
+  - `accounts.tests`: **14/14 passed**.
+  - `sales.tests`, `products.tests`, `tenants.tests_admin`: **28/28 passed**.
+
+### Known Verification Limitations
+- Live Chrome DevTools browser verification at `360×800`, `375×812`, `390×844`, `768×1024`, `1024×768`, `1280×800`, and `1440×900` could not run in this environment because Chrome remote debugging (`list_pages`) timed out waiting for user browser debugging approval (`Allow remote debugging?`). Physical device / live browser inspection at those 7 viewports remains pending.

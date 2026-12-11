@@ -95,6 +95,13 @@ const ResetPassword = () => {
 
       <main className="kn-auth-form-pane">
         <div className="kn-auth-card">
+          <div className="kn-auth-mobile-bar">
+            <KanakkuLogo dark={false} subtitle="" />
+            <Link to="/login" className="kn-auth-mobile-home">
+              <ArrowLeft size={14} />
+              <span>Sign In</span>
+            </Link>
+          </div>
           <div className="kn-auth-header">
             <h2>Reset Password</h2>
             <p>Verify your single-use recovery token and set a new password</p>
