@@ -31,13 +31,26 @@ from products.models import Product, ProductVariant
 from products.services.inventory import InsufficientStockError, atomic_adjust_stock
 from tenants.services.entitlement_service import EntitlementService
 
-from .models import Invoice, InvoiceItem, InvoiceReturn, InvoiceReturnItem
+from .models import Invoice, InvoiceItem, InvoicePayment, InvoiceReturn, InvoiceReturnItem
 from .serializers import (
     InvoiceCancelSerializer,
     InvoiceCreateSerializer,
+    InvoicePaymentCreateSerializer,
     InvoiceReturnCreateSerializer,
 )
-from .services import compute_line_tax_and_totals, money, next_sequential_number
+from .services import (
+    LockOwnershipLostError,
+    _reconcile_invoice_payment_summary,
+    acquire_invoice_payment_lock,
+    compute_line_tax_and_totals,
+    compute_payment_application,
+    compute_return_accounting,
+    derive_payment_status,
+    money,
+    next_sequential_number,
+    release_invoice_payment_lock,
+    renew_invoice_payment_lock,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -77,53 +90,6 @@ def _rollback_stock_changes(
             )
 
 
-def _validate_and_normalize_split_payments(payment_method: str, raw_split, total: Decimal):
-    """Validate SPLIT tender breakdown against server-computed invoice total."""
-    if payment_method != "SPLIT":
-        return {}, None
-    if not isinstance(raw_split, dict) or not raw_split:
-        return None, {
-            "split_payments": ["Split payment breakdown is required when payment_method is SPLIT."]
-        }
-
-    normalized = {}
-    split_sum = Decimal("0.00")
-    for raw_method, raw_amt in raw_split.items():
-        method_key = str(raw_method or "").strip().upper()
-        if not method_key:
-            return None, {"split_payments": ["Split payment method keys cannot be blank."]}
-        try:
-            amt = money(raw_amt)
-        except (InvalidOperation, TypeError, ValueError):
-            return None, {
-                "split_payments": [f"Invalid amount for split payment method '{method_key}'."]
-            }
-        if amt < Decimal("0.00"):
-            return None, {
-                "split_payments": [f"Split payment amount for '{method_key}' cannot be negative."]
-            }
-        if amt > Decimal("0.00"):
-            normalized[method_key] = str(amt)
-            split_sum += amt
-
-    if split_sum <= Decimal("0.00") and total > Decimal("0.00"):
-        return None, {"split_payments": ["Split payment amounts must sum to the invoice total."]}
-    if abs(split_sum - total) > Decimal("0.01"):
-        return None, {
-            "split_payments": [
-                f"Split payments total (₹{split_sum:.2f}) does not match invoice total (₹{total:.2f})."
-            ]
-        }
-    return normalized, None
-
-
-def _prior_refunds_for_invoice(store_id: str, invoice_id: str) -> Decimal:
-    total = Decimal("0.00")
-    for prev in InvoiceReturn.objects(store_id=store_id, invoice_id=str(invoice_id)).only("total_refund"):
-        total += money(prev.total_refund or 0)
-    return money(total)
-
-
 def _serialize_invoice_item(x: InvoiceItem) -> dict:
     return {
         "product_id": x.product_id,
@@ -146,12 +112,34 @@ def _serialize_invoice_item(x: InvoiceItem) -> dict:
     }
 
 
-def _serialize_invoice(inv: Invoice) -> dict:
+def _serialize_payment(p: InvoicePayment) -> dict:
+    return {
+        "id": str(p.id),
+        "receipt_no": p.receipt_no,
+        "invoice_id": p.invoice_id,
+        "invoice_no": p.invoice_no,
+        "payment_method": p.payment_method,
+        "split_payments": getattr(p, "split_payments", {}) or {},
+        "amount_tendered": str(money(p.amount_tendered or 0)),
+        "applied_amount": str(money(p.applied_amount or 0)),
+        "change_amount": str(money(getattr(p, "change_amount", 0) or 0)),
+        "notes": getattr(p, "notes", "") or "",
+        "collected_by": p.collected_by,
+        "created_at": p.created_at.isoformat() if p.created_at else None,
+    }
+
+
+def _serialize_invoice(inv: Invoice, summary: dict | None = None) -> dict:
+    if summary is None:
+        summary = _reconcile_invoice_payment_summary(inv, persist=False)
+    payments = summary.get("payments") or []
     return {
         "id": str(inv.id),
         "invoice_no": inv.invoice_no,
         "financial_year": getattr(inv, "financial_year", "") or "",
         "status": getattr(inv, "status", "COMPLETED") or "COMPLETED",
+        "payment_tracking_initialized": bool(getattr(inv, "payment_tracking_initialized", False)),
+        "payment_status": summary["payment_status"],
         "created_at": inv.created_at.isoformat() if inv.created_at else None,
         "created_by": inv.created_by,
         "is_gst_enabled": bool(inv.is_gst_enabled),
@@ -170,6 +158,18 @@ def _serialize_invoice(inv: Invoice) -> dict:
         "igst_amount": str(getattr(inv, "igst_amount", 0) or "0.00"),
         "discount_amount": str(inv.discount_amount),
         "total": str(inv.total),
+        "total_received": str(summary["total_received"]),
+        "gross_received": str(summary["gross_received"]),
+        "total_refunded": str(summary["total_refunded"]),
+        "total_balance_adjusted": str(summary["total_balance_adjusted"]),
+        "total_returned_value": str(summary["total_returned_value"]),
+        "net_collected": str(summary["net_collected"]),
+        "net_bill_payable": str(summary["net_bill_payable"]),
+        "balance_due": str(summary["balance_due"]),
+        "refundable_balance": str(summary["refundable_balance"]),
+        "last_change_amount": str(summary["last_change_amount"]),
+        "latest_receipt_no": summary["latest_receipt_no"],
+        "payments": [_serialize_payment(p) for p in payments],
         "cancelled_at": inv.cancelled_at.isoformat() if getattr(inv, "cancelled_at", None) else None,
         "cancellation_reason": getattr(inv, "cancellation_reason", "") or "",
         "items_count": len(inv.items),
@@ -178,6 +178,13 @@ def _serialize_invoice(inv: Invoice) -> dict:
 
 
 def _serialize_return(ret: InvoiceReturn) -> dict:
+    actual_refund = money(ret.total_refund or 0)
+    balance_adj = money(getattr(ret, "balance_adjustment_amount", 0) or 0)
+    returned_val = money(
+        getattr(ret, "returned_item_value", None)
+        if getattr(ret, "returned_item_value", None) not in (None, Decimal("0.00"), 0)
+        else (actual_refund + balance_adj)
+    )
     return {
         "id": str(ret.id),
         "return_no": ret.return_no,
@@ -185,7 +192,10 @@ def _serialize_return(ret: InvoiceReturn) -> dict:
         "invoice_no": ret.invoice_no,
         "return_type": ret.return_type,
         "refund_method": ret.refund_method,
-        "total_refund": str(ret.total_refund),
+        "returned_item_value": str(returned_val),
+        "balance_adjustment_amount": str(balance_adj),
+        "actual_refund_amount": str(actual_refund),
+        "total_refund": str(actual_refund),
         "tax_refund": str(ret.tax_refund),
         "reason": ret.reason,
         "created_by": ret.created_by,
@@ -454,11 +464,23 @@ class InvoiceCreateAPIView(APIView):
                 total = Decimal("0.00")
 
             payment_method = data.get("payment_method", "CASH")
-            split_payments, split_err = _validate_and_normalize_split_payments(
-                payment_method, data.get("split_payments"), total
+            raw_amount_received = data.get("amount_received")
+            effective_amount_received = total if raw_amount_received is None else raw_amount_received
+            payment_calc, payment_err = compute_payment_application(
+                payment_method=payment_method,
+                amount_received=effective_amount_received,
+                balance_due=total,
+                raw_split=data.get("split_payments"),
+                allow_zero=True,
             )
-            if split_err:
-                return Response(split_err, status=status.HTTP_400_BAD_REQUEST)
+            if payment_err:
+                return Response(payment_err, status=status.HTTP_400_BAD_REQUEST)
+            applied_amount, change_amount, split_payments = payment_calc
+            balance_due = max(Decimal("0.00"), money(total - applied_amount))
+            initial_payment_status = derive_payment_status(
+                applied_amount, Decimal("0.00"), applied_amount, balance_due
+            )
+            tendered_amount = money(effective_amount_received)
 
             invoice_no, fy = next_sequential_number(store_id, prefix=invoice_prefix)
 
@@ -522,6 +544,11 @@ class InvoiceCreateAPIView(APIView):
                 or (resolved_customer.address if resolved_customer else ""),
                 payment_method=payment_method,
                 split_payments=split_payments,
+                payment_tracking_initialized=True,
+                payment_status=initial_payment_status,
+                total_received=applied_amount,
+                balance_due=balance_due,
+                last_change_amount=change_amount,
                 subtotal=subtotal,
                 tax_amount=tax_amount,
                 cgst_amount=cgst_total,
@@ -532,6 +559,7 @@ class InvoiceCreateAPIView(APIView):
                 created_by=str(request.user.id),
                 items=invoice_items,
             )
+            created_payment = None
             try:
                 try:
                     inv.save()
@@ -540,13 +568,32 @@ class InvoiceCreateAPIView(APIView):
                     inv.invoice_no = invoice_no
                     inv.financial_year = fy
                     inv.save()
+
+                if tendered_amount > Decimal("0.00") or applied_amount > Decimal("0.00"):
+                    receipt_no, _ = next_sequential_number(store_id, prefix="RCP")
+                    created_payment = InvoicePayment(
+                        receipt_no=receipt_no,
+                        invoice_id=str(inv.id),
+                        invoice_no=inv.invoice_no,
+                        payment_method=payment_method,
+                        split_payments=split_payments,
+                        amount_tendered=tendered_amount,
+                        applied_amount=applied_amount,
+                        change_amount=change_amount,
+                        notes=(data.get("payment_notes") or "").strip(),
+                        idempotency_key=idempotency_key,
+                        collected_by=str(request.user.id),
+                    )
+                    created_payment.save()
             except Exception as save_exc:
                 logger.exception(
-                    "Invoice persistence failed after stock deduction (store_id=%s, invoice_no=%s): %s",
+                    "Invoice/payment persistence failed after stock deduction (store_id=%s, invoice_no=%s): %s",
                     store_id,
                     invoice_no,
                     type(save_exc).__name__,
                 )
+                if inv.id:
+                    Invoice._get_collection().delete_one({"_id": inv.id, "store_id": store_id})
                 _rollback_stock_changes(
                     store_id=store_id,
                     applied_changes=applied_decrements,
@@ -681,6 +728,8 @@ class InvoiceCancelAPIView(APIView):
 
         lock_acquired = lock_mode == "ACQUIRED"
         completed = False
+        payment_lock_token = None
+        oid = None
         try:
             try:
                 oid = ObjectId(invoice_id)
@@ -691,15 +740,26 @@ class InvoiceCancelAPIView(APIView):
             if not inv:
                 return Response({"detail": "Invoice not found."}, status=status.HTTP_404_NOT_FOUND)
 
+            serializer = InvoiceCancelSerializer(data=request.data)
+            if not serializer.is_valid():
+                return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+            payment_lock_token = acquire_invoice_payment_lock(store_id, oid)
+            if not payment_lock_token:
+                return Response(
+                    {
+                        "detail": "Another payment or return operation is in progress for this invoice. Please retry.",
+                        "code": "PAYMENT_LOCK_BUSY",
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            inv.reload()
             if inv.status in ("CANCELLED", "RETURNED"):
                 return Response(
                     {"detail": f"Invoice is already {inv.status.lower()}."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-
-            serializer = InvoiceCancelSerializer(data=request.data)
-            if not serializer.is_valid():
-                return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
             reason = serializer.validated_data["reason"].strip()
             restock = serializer.validated_data["restock"]
@@ -738,14 +798,34 @@ class InvoiceCancelAPIView(APIView):
                     )
                 )
 
-            prior_refunds = _prior_refunds_for_invoice(store_id, str(inv.id))
-            max_refundable = max(Decimal("0.00"), money(inv.total or 0) - prior_refunds)
-            total_refund = min(money(total_refund), max_refundable)
+            summary = _reconcile_invoice_payment_summary(
+                inv, store_id=store_id, lock_token=payment_lock_token, persist=True
+            )
+            acct = compute_return_accounting(
+                invoice_total=inv.total or 0,
+                gross_received=summary["gross_received"],
+                total_refunded=summary["total_refunded"],
+                total_returned_value=summary["total_returned_value"],
+                returned_item_value=total_refund,
+            )
+            returned_item_value = acct["returned_item_value"]
+            balance_adjustment_amount = acct["balance_adjustment_amount"]
+            actual_refund_amount = acct["actual_refund_amount"]
+
+            if not renew_invoice_payment_lock(store_id, oid, payment_lock_token):
+                return Response(
+                    {
+                        "detail": "Invoice lock lease expired before cancellation. Please retry.",
+                        "code": "PAYMENT_LOCK_EXPIRED",
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
 
             now = datetime.utcnow()
             claim_filter = {
                 "_id": oid,
                 "store_id": store_id,
+                "payment_lock_token": payment_lock_token,
                 "status": {"$in": ["COMPLETED", "PARTIALLY_RETURNED"]},
             }
             update_fields = {
@@ -796,13 +876,27 @@ class InvoiceCancelAPIView(APIView):
                     invoice_no=inv.invoice_no,
                     return_type="CANCELLATION",
                     refund_method=inv.payment_method or "CASH",
-                    total_refund=money(total_refund),
+                    returned_item_value=returned_item_value,
+                    balance_adjustment_amount=balance_adjustment_amount,
+                    total_refund=actual_refund_amount,
                     tax_refund=money(tax_refund),
                     reason=reason,
                     items=return_items,
                     created_by=str(request.user.id),
                 )
                 ret.save()
+                inv.reload()
+                _reconcile_invoice_payment_summary(
+                    inv, store_id=store_id, lock_token=payment_lock_token, persist=True
+                )
+            except LockOwnershipLostError:
+                return Response(
+                    {
+                        "detail": "Invoice lock lease expired during cancellation. Please retry.",
+                        "code": "PAYMENT_LOCK_EXPIRED",
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
             except Exception as exc:
                 logger.exception(
                     "Invoice cancellation failed after atomic claim (invoice_id=%s): %s",
@@ -859,6 +953,8 @@ class InvoiceCancelAPIView(APIView):
             )
             return Response(payload, status=status.HTTP_200_OK)
         finally:
+            if payment_lock_token and oid is not None:
+                release_invoice_payment_lock(store_id, oid, payment_lock_token)
             if idempotency_key and lock_acquired and not completed:
                 release_idempotency_lock(
                     scope=f"invoice_cancel:{invoice_id}",
@@ -909,6 +1005,8 @@ class InvoiceReturnListCreateAPIView(APIView):
 
         lock_acquired = lock_mode == "ACQUIRED"
         completed = False
+        payment_lock_token = None
+        oid = None
         try:
             try:
                 oid = ObjectId(invoice_id)
@@ -919,12 +1017,6 @@ class InvoiceReturnListCreateAPIView(APIView):
             if not inv:
                 return Response({"detail": "Invoice not found."}, status=status.HTTP_404_NOT_FOUND)
 
-            if inv.status in ("CANCELLED", "RETURNED"):
-                return Response(
-                    {"detail": f"Cannot return items on a {inv.status.lower()} invoice."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
             serializer = InvoiceReturnCreateSerializer(data=request.data)
             if not serializer.is_valid():
                 return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -934,6 +1026,23 @@ class InvoiceReturnListCreateAPIView(APIView):
             if not req_items:
                 return Response(
                     {"items": ["Select at least one item to return."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            payment_lock_token = acquire_invoice_payment_lock(store_id, oid)
+            if not payment_lock_token:
+                return Response(
+                    {
+                        "detail": "Another payment or return operation is in progress for this invoice. Please retry.",
+                        "code": "PAYMENT_LOCK_BUSY",
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            inv.reload()
+            if inv.status in ("CANCELLED", "RETURNED"):
+                return Response(
+                    {"detail": f"Cannot return items on a {inv.status.lower()} invoice."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
@@ -1017,13 +1126,33 @@ class InvoiceReturnListCreateAPIView(APIView):
                     )
                 )
 
-            prior_refunds = _prior_refunds_for_invoice(store_id, str(inv.id))
-            max_refundable = max(Decimal("0.00"), money(inv.total or 0) - prior_refunds)
-            total_refund = min(money(total_refund), max_refundable)
+            summary = _reconcile_invoice_payment_summary(
+                inv, store_id=store_id, lock_token=payment_lock_token, persist=True
+            )
+            acct = compute_return_accounting(
+                invoice_total=inv.total or 0,
+                gross_received=summary["gross_received"],
+                total_refunded=summary["total_refunded"],
+                total_returned_value=summary["total_returned_value"],
+                returned_item_value=total_refund,
+            )
+            returned_item_value = acct["returned_item_value"]
+            balance_adjustment_amount = acct["balance_adjustment_amount"]
+            actual_refund_amount = acct["actual_refund_amount"]
+
+            if not renew_invoice_payment_lock(store_id, oid, payment_lock_token):
+                return Response(
+                    {
+                        "detail": "Invoice lock lease expired before return. Please retry.",
+                        "code": "PAYMENT_LOCK_EXPIRED",
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
 
             claim_filter = {
                 "_id": oid,
                 "store_id": store_id,
+                "payment_lock_token": payment_lock_token,
                 "status": {"$in": ["COMPLETED", "PARTIALLY_RETURNED"]},
             }
             update_fields = {"status": new_status}
@@ -1069,13 +1198,27 @@ class InvoiceReturnListCreateAPIView(APIView):
                     invoice_no=inv.invoice_no,
                     return_type="RETURN",
                     refund_method=data["refund_method"],
-                    total_refund=money(total_refund),
+                    returned_item_value=returned_item_value,
+                    balance_adjustment_amount=balance_adjustment_amount,
+                    total_refund=actual_refund_amount,
                     tax_refund=money(tax_refund),
                     reason=data["reason"].strip(),
                     items=return_items,
                     created_by=str(request.user.id),
                 )
                 ret.save()
+                inv.reload()
+                _reconcile_invoice_payment_summary(
+                    inv, store_id=store_id, lock_token=payment_lock_token, persist=True
+                )
+            except LockOwnershipLostError:
+                return Response(
+                    {
+                        "detail": "Invoice lock lease expired during return. Please retry.",
+                        "code": "PAYMENT_LOCK_EXPIRED",
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
             except Exception as exc:
                 logger.exception(
                     "Invoice return failed after atomic claim (invoice_id=%s): %s",
@@ -1131,9 +1274,239 @@ class InvoiceReturnListCreateAPIView(APIView):
             )
             return Response(payload, status=status.HTTP_201_CREATED)
         finally:
+            if payment_lock_token and oid is not None:
+                release_invoice_payment_lock(store_id, oid, payment_lock_token)
             if idempotency_key and lock_acquired and not completed:
                 release_idempotency_lock(
                     scope=f"invoice_return:{invoice_id}",
+                    owner_key=f"store:{store_id}",
+                    idempotency_key=idempotency_key,
+                )
+
+
+class InvoicePaymentListCreateAPIView(APIView):
+    """List append-only payments or collect a subsequent payment against an existing Invoice."""
+
+    permission_classes = [IsAuthenticated, CanCreateInvoice]
+
+    def get(self, request, invoice_id):
+        store_id = str(request.tenant.id)
+        try:
+            oid = ObjectId(invoice_id)
+        except InvalidId:
+            return Response({"detail": "Invalid invoice id."}, status=status.HTTP_400_BAD_REQUEST)
+
+        inv = Invoice.objects(id=oid, store_id=store_id).first()
+        if not inv:
+            return Response({"detail": "Invoice not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        summary = _reconcile_invoice_payment_summary(inv, store_id=store_id, persist=False)
+        return Response(
+            {
+                "invoice_id": str(inv.id),
+                "invoice_no": inv.invoice_no,
+                "payment_status": summary["payment_status"],
+                "total_received": str(summary["total_received"]),
+                "gross_received": str(summary["gross_received"]),
+                "total_refunded": str(summary["total_refunded"]),
+                "total_balance_adjusted": str(summary["total_balance_adjusted"]),
+                "total_returned_value": str(summary["total_returned_value"]),
+                "net_collected": str(summary["net_collected"]),
+                "net_bill_payable": str(summary["net_bill_payable"]),
+                "balance_due": str(summary["balance_due"]),
+                "refundable_balance": str(summary["refundable_balance"]),
+                "payments": [_serialize_payment(p) for p in summary["payments"]],
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    def post(self, request, invoice_id):
+        store_id = str(request.tenant.id)
+        idempotency_key = extract_idempotency_key(request)
+        req_hash = compute_request_hash(request.data)
+
+        try:
+            lock_mode, cached_body, cached_status = acquire_idempotency_lock(
+                scope=f"invoice_payment:{invoice_id}",
+                owner_key=f"store:{store_id}",
+                idempotency_key=idempotency_key,
+                request_hash=req_hash,
+                fail_closed=True,
+            )
+        except IdempotencyUnavailableError:
+            return Response(
+                {
+                    "detail": "Payment idempotency service is temporarily unavailable.",
+                    "code": "DATABASE_UNAVAILABLE",
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        if lock_mode in ("REPLAY", "CONFLICT"):
+            return Response(cached_body, status=cached_status)
+
+        idem_acquired = lock_mode == "ACQUIRED"
+        completed = False
+        payment_lock_token = None
+        oid = None
+
+        try:
+            try:
+                oid = ObjectId(invoice_id)
+            except InvalidId:
+                return Response({"detail": "Invalid invoice id."}, status=status.HTTP_400_BAD_REQUEST)
+
+            inv = Invoice.objects(id=oid, store_id=store_id).first()
+            if not inv:
+                return Response({"detail": "Invoice not found."}, status=status.HTTP_404_NOT_FOUND)
+
+            serializer = InvoicePaymentCreateSerializer(data=request.data)
+            if not serializer.is_valid():
+                return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            data = serializer.validated_data
+
+            payment_lock_token = acquire_invoice_payment_lock(store_id, oid)
+            if not payment_lock_token:
+                return Response(
+                    {
+                        "detail": "Another payment is currently being processed for this invoice. Please retry.",
+                        "code": "PAYMENT_LOCK_BUSY",
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            inv.reload()
+            if inv.status == "CANCELLED":
+                return Response(
+                    {"detail": "Cannot collect payment on a cancelled invoice."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            # Reconcile ledgers on lock entry (heals any prior crash between InvoicePayment.save and summary update)
+            summary = _reconcile_invoice_payment_summary(
+                inv, store_id=store_id, lock_token=payment_lock_token, persist=True
+            )
+
+            # Crash-recovery deduplication check when idempotency_key was already saved to ledger
+            if idempotency_key:
+                existing_payment = InvoicePayment.objects(
+                    store_id=store_id,
+                    invoice_id=str(inv.id),
+                    idempotency_key=idempotency_key,
+                ).first()
+                if existing_payment:
+                    payload = {
+                        "invoice": _serialize_invoice(inv, summary=summary),
+                        "payment": _serialize_payment(existing_payment),
+                    }
+                    complete_idempotent_response(
+                        scope=f"invoice_payment:{invoice_id}",
+                        owner_key=f"store:{store_id}",
+                        idempotency_key=idempotency_key,
+                        status_code=201,
+                        response_body=payload,
+                        request_hash=req_hash,
+                    )
+                    completed = True
+                    return Response(payload, status=status.HTTP_201_CREATED)
+
+            current_due = summary["balance_due"]
+            if current_due <= Decimal("0.00"):
+                return Response(
+                    {"detail": "Invoice is already fully paid."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            payment_method = data.get("payment_method", "CASH")
+            calc_res, calc_err = compute_payment_application(
+                payment_method=payment_method,
+                amount_received=data["amount_received"],
+                balance_due=current_due,
+                raw_split=data.get("split_payments"),
+                allow_zero=False,
+            )
+            if calc_err:
+                return Response(calc_err, status=status.HTTP_400_BAD_REQUEST)
+            applied_amount, change_amount, split_payments = calc_res
+
+            if not renew_invoice_payment_lock(store_id, oid, payment_lock_token):
+                return Response(
+                    {
+                        "detail": "Payment lock lease expired before confirmation. Please retry.",
+                        "code": "PAYMENT_LOCK_EXPIRED",
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            receipt_no, _ = next_sequential_number(store_id, prefix="RCP")
+            payment = InvoicePayment(
+                receipt_no=receipt_no,
+                invoice_id=str(inv.id),
+                invoice_no=inv.invoice_no,
+                payment_method=payment_method,
+                split_payments=split_payments,
+                amount_tendered=money(data["amount_received"]),
+                applied_amount=applied_amount,
+                change_amount=change_amount,
+                notes=(data.get("notes") or "").strip(),
+                idempotency_key=idempotency_key,
+                collected_by=str(request.user.id),
+            )
+            payment.save()
+
+            # Update Invoice summary strictly verifying lock ownership
+            try:
+                updated_summary = _reconcile_invoice_payment_summary(
+                    inv,
+                    store_id=store_id,
+                    lock_token=payment_lock_token,
+                    persist=True,
+                )
+            except LockOwnershipLostError:
+                return Response(
+                    {
+                        "detail": "Payment lock lease expired before summary update. Please retry.",
+                        "code": "PAYMENT_LOCK_EXPIRED",
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+            payload = {
+                "invoice": _serialize_invoice(inv, summary=updated_summary),
+                "payment": _serialize_payment(payment),
+            }
+
+            if idempotency_key:
+                complete_idempotent_response(
+                    scope=f"invoice_payment:{invoice_id}",
+                    owner_key=f"store:{store_id}",
+                    idempotency_key=idempotency_key,
+                    status_code=201,
+                    response_body=payload,
+                    request_hash=req_hash,
+                )
+            completed = True
+
+            record_platform_audit(
+                action="INVOICE_PAYMENT_COLLECTED",
+                entity_type="InvoicePayment",
+                entity_id=str(payment.id),
+                store_id=store_id,
+                after={
+                    "receipt_no": payment.receipt_no,
+                    "invoice_no": inv.invoice_no,
+                    "applied_amount": str(applied_amount),
+                    "balance_due": str(updated_summary["balance_due"]),
+                    "payment_status": updated_summary["payment_status"],
+                },
+                request=request,
+            )
+            return Response(payload, status=status.HTTP_201_CREATED)
+        finally:
+            if payment_lock_token and oid is not None:
+                release_invoice_payment_lock(store_id, oid, payment_lock_token)
+            if idempotency_key and idem_acquired and not completed:
+                release_invoice_payment_lock(
+                    scope=f"invoice_payment:{invoice_id}",
                     owner_key=f"store:{store_id}",
                     idempotency_key=idempotency_key,
                 )

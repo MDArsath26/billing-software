@@ -1,0 +1,101 @@
+/* ==========================================================================
+   KANAKKU RECEIPT PREVIEW MODAL STYLES
+   Charcoal + Gold identity (no green brand styling)
+   ========================================================================== */
+
+.kn-receipt-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.kn-receipt-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--kn-radius-sm, 8px);
+  background: linear-gradient(135deg, var(--kn-obsidian, #0a0d12) 0%, var(--kn-charcoal, #1e293b) 100%);
+  color: #ffffff;
+  border: 1px solid rgba(245, 166, 35, 0.32);
+}
+
+.kn-receipt-banner__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1.25rem;
+  font-size: 0.85rem;
+}
+
+.kn-receipt-banner__item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.kn-receipt-banner__label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.68);
+  font-weight: 600;
+}
+
+.kn-receipt-banner__value {
+  color: var(--kn-gold, #f5a623);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.kn-receipt-stage {
+  max-height: 62vh;
+  overflow: auto;
+  padding: 1rem;
+  border-radius: var(--kn-radius-sm, 8px);
+  background-color: #e2e8f0;
+  border: 1px solid var(--kn-border, #cbd5e1);
+}
+
+.kn-receipt-paper {
+  margin: 0 auto;
+  background-color: #ffffff;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  border-radius: 4px;
+  overflow-x: auto;
+}
+
+.kn-receipt-paper--a4 {
+  max-width: 780px;
+}
+
+.kn-receipt-paper--thermal {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.kn-receipt-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  width: 100%;
+}
+
+@media (max-width: 639px) {
+  .kn-receipt-stage {
+    padding: 0.5rem;
+    max-height: 55vh;
+  }
+
+  .kn-receipt-footer {
+    flex-direction: column-reverse;
+  }
+
+  .kn-receipt-footer .kn-btn {
+    width: 100%;
+  }
+}

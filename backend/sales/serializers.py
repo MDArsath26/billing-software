@@ -1,3 +1,4 @@
+from decimal import Decimal
 from rest_framework import serializers
 
 
@@ -19,11 +20,31 @@ class InvoiceCreateSerializer(serializers.Serializer):
         choices=["CASH", "UPI", "CARD", "SPLIT"], default="CASH"
     )
     split_payments = serializers.DictField(required=False, default=dict)
+    amount_received = serializers.DecimalField(
+        max_digits=12, decimal_places=2, required=False, allow_null=True, min_value=0
+    )
+    payment_notes = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True, max_length=300
+    )
     discount_amount = serializers.DecimalField(
         max_digits=12, decimal_places=2, required=False, default=0, min_value=0
     )
     idempotency_key = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     items = InvoiceItemCreateSerializer(many=True)
+
+
+class InvoicePaymentCreateSerializer(serializers.Serializer):
+    amount_received = serializers.DecimalField(
+        max_digits=12, decimal_places=2, required=True, min_value=Decimal("0.01")
+    )
+    payment_method = serializers.ChoiceField(
+        choices=["CASH", "UPI", "CARD", "SPLIT"], default="CASH"
+    )
+    split_payments = serializers.DictField(required=False, default=dict)
+    notes = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True, max_length=300
+    )
+    idempotency_key = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
 
 class ReturnItemSerializer(serializers.Serializer):

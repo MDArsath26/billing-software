@@ -151,4 +151,10 @@ export const markNotificationRead = (id) =>
 export const markAllNotificationsRead = () =>
   api.post("/api/notifications/read-all/", {});
 
+export const getInvoicePayments = (invoiceId) =>
+  api.get(`/api/invoices/${invoiceId}/payments/`);
+
+export const collectInvoicePayment = (invoiceId, payload, config = {}) =>
+  api.post(`/api/invoices/${invoiceId}/payments/`, payload, config);
+
 export default api;
