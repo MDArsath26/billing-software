@@ -688,6 +688,83 @@ class AdminShopStatusAPIView(APIView):
         )
 
 
+class AdminShopVerifyOwnerAPIView(APIView):
+    """Allows a Super Admin to manually verify or unverify a shop owner's email identity."""
+
+    permission_classes = [IsPlatformSuperAdmin]
+
+    def post(self, request, shop_id):
+        if not _parse_object_id(shop_id):
+            return Response({"detail": "Invalid shop ID."}, status=status.HTTP_400_BAD_REQUEST)
+
+        store = Store.objects(id=shop_id, is_deleted=False).first()
+        if not store:
+            return Response({"detail": "Shop not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        membership = (
+            StoreMembership.objects(store_id=str(store.id), role="OWNER", is_active=True).first()
+            or StoreMembership.objects(store_id=str(store.id), role="OWNER").first()
+        )
+        owner_user = None
+        if membership:
+            try:
+                owner_user = User.objects.filter(id=int(membership.user_id)).first()
+            except (TypeError, ValueError):
+                owner_user = None
+
+        if not owner_user:
+            return Response(
+                {"detail": "Shop owner account not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        verified = request.data.get("verified", True)
+        if not isinstance(verified, bool):
+            verified = str(verified).strip().lower() in ("1", "true", "yes")
+        reason = (request.data.get("reason") or "").strip()
+
+        profile = StoreProfile.objects(store_id=str(store.id)).first()
+        fallback_email = (
+            (owner_user.email or (profile.email if profile else "") or "").strip().lower()
+            or None
+        )
+        identity, _ = UserIdentity.objects.get_or_create(
+            user=owner_user,
+            defaults={"email": fallback_email},
+        )
+
+        before_verified = bool(identity.email_verified)
+        if before_verified != verified:
+            identity.email_verified = verified
+            identity.save()
+
+            record_platform_audit(
+                action="OWNER_EMAIL_VERIFIED" if verified else "OWNER_EMAIL_UNVERIFIED",
+                entity_type="UserIdentity",
+                entity_id=str(identity.id),
+                store_id=str(store.id),
+                before={"email_verified": before_verified, "email": identity.email},
+                after={"email_verified": verified, "email": identity.email},
+                reason=reason or "Manual verification by Super Admin",
+                request=request,
+            )
+
+        owner_info = _get_owner_info(str(store.id), profile)
+        return Response(
+            {
+                "shop_id": str(store.id),
+                "owner": owner_info,
+                "email_verified": owner_info["email_verified"],
+                "detail": (
+                    "Shop owner email marked as verified."
+                    if verified
+                    else "Shop owner email marked as unverified."
+                ),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
 class AdminPlanListCreateAPIView(APIView):
     """Lists all subscription plans and creates new plans."""
 

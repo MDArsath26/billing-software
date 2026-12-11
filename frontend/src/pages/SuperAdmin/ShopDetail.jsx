@@ -53,6 +53,10 @@ const ShopDetail = () => {
   const [statusReason, setStatusReason] = useState("");
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [statusError, setStatusError] = useState("");
+  const [verifyModalOpen, setVerifyModalOpen] = useState(false);
+  const [verifyReason, setVerifyReason] = useState("");
+  const [verifyingOwner, setVerifyingOwner] = useState(false);
+  const [verifyError, setVerifyError] = useState("");
 
   const fetchDetail = useCallback(async () => {
     setLoading(true);
@@ -96,6 +100,27 @@ const ShopDetail = () => {
       );
     } finally {
       setUpdatingStatus(false);
+    }
+  };
+
+  const handleVerifyOwner = async (e) => {
+    e.preventDefault();
+    setVerifyError("");
+    setVerifyingOwner(true);
+    try {
+      await adminApi.post(`/api/admin/shops/${id}/verify-owner/`, {
+        verified: true,
+        reason: verifyReason,
+      });
+      setVerifyModalOpen(false);
+      setVerifyReason("");
+      await fetchDetail();
+    } catch (err) {
+      setVerifyError(
+        err.response?.data?.detail || "Failed to verify shop owner."
+      );
+    } finally {
+      setVerifyingOwner(false);
     }
   };
 
@@ -223,6 +248,21 @@ const ShopDetail = () => {
                 >
                   {shop.owner?.email_verified ? "Email Verified" : "Unverified Email"}
                 </span>
+                {!shop.owner?.email_verified && (
+                  <button
+                    type="button"
+                    className="sa-btn sa-btn-success sa-btn-sm"
+                    style={{ marginLeft: "0.5rem" }}
+                    onClick={() => {
+                      setVerifyReason("");
+                      setVerifyError("");
+                      setVerifyModalOpen(true);
+                    }}
+                  >
+                    <ShieldCheck size={13} />
+                    <span>Verify Owner</span>
+                  </button>
+                )}
               </span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
@@ -412,6 +452,64 @@ const ShopDetail = () => {
                   disabled={updatingStatus}
                 >
                   {updatingStatus ? "Updating..." : `Update to ${targetStatus}`}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {verifyModalOpen && (
+        <div
+          className="sa-modal-backdrop"
+          onClick={() => setVerifyModalOpen(false)}
+        >
+          <div className="sa-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="sa-modal-header">
+              <h2>Verify Shop Owner</h2>
+              <button
+                type="button"
+                className="sa-btn sa-btn-secondary sa-btn-sm"
+                onClick={() => setVerifyModalOpen(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {verifyError && (
+              <div className="sa-alert sa-alert-error">{verifyError}</div>
+            )}
+
+            <form onSubmit={handleVerifyOwner}>
+              <div className="sa-alert sa-alert-success">
+                Mark <strong>{shop.owner?.name || shop.owner?.username}</strong> (
+                {shop.owner?.email || "no email"}) as <strong>Email Verified</strong>.
+              </div>
+
+              <div className="sa-form-group">
+                <label>Verification Note (optional)</label>
+                <textarea
+                  rows={3}
+                  value={verifyReason}
+                  onChange={(e) => setVerifyReason(e.target.value)}
+                  placeholder="e.g., Confirmed shop ownership via phone / WhatsApp support"
+                />
+              </div>
+
+              <div className="sa-modal-footer">
+                <button
+                  type="button"
+                  className="sa-btn sa-btn-secondary"
+                  onClick={() => setVerifyModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="sa-btn sa-btn-success"
+                  disabled={verifyingOwner}
+                >
+                  {verifyingOwner ? "Verifying..." : "Confirm Verify Owner"}
                 </button>
               </div>
             </form>

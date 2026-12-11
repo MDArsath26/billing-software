@@ -24,6 +24,7 @@ from tenants.views_admin import (
     AdminShopOverridesAPIView,
     AdminShopSlugCheckAPIView,
     AdminShopStatusAPIView,
+    AdminShopVerifyOwnerAPIView,
     AdminSupportRequestListAPIView,
     AdminSupportRequestResolveAPIView,
     AdminSystemHealthAPIView,
@@ -60,6 +61,11 @@ urlpatterns = [
         "shops/<str:shop_id>/overrides/",
         AdminShopOverridesAPIView.as_view(),
         name="admin_shop_overrides",
+    ),
+    path(
+        "shops/<str:shop_id>/verify-owner/",
+        AdminShopVerifyOwnerAPIView.as_view(),
+        name="admin_shop_verify_owner",
     ),
     # Plans (ADM-M4)
     path("plans/", AdminPlanListCreateAPIView.as_view(), name="admin_plan_list_create"),

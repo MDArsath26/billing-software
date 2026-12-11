@@ -23,12 +23,13 @@ import {
 import api, { getStoreEntitlements } from "../../services/api";
 import "./Dashboard.css";
 
-const StatCard = ({ title, value, icon, color }) => (
+const StatCard = ({ title, value, subtext, icon, color }) => (
   <div className="stat-card">
     <div className={`stat-icon ${color}`}>{icon}</div>
     <div className="stat-info">
       <h3>{title}</h3>
       <p className="tabular-nums">{value}</p>
+      {subtext && <span className="stat-subtext">{subtext}</span>}
     </div>
   </div>
 );
@@ -36,6 +37,9 @@ const StatCard = ({ title, value, icon, color }) => (
 const Dashboard = () => {
   const [days, setDays] = useState(7);
   const [stats, setStats] = useState({
+    today_sales: 0,
+    today_invoices: 0,
+    today_date: "",
     total_revenue: 0,
     total_invoices: 0,
     total_products: 0,
@@ -116,6 +120,16 @@ const Dashboard = () => {
       )}
 
       <div className="stats-grid">
+        <StatCard
+          title="Today's Sales"
+          value={`₹${parseFloat(stats.today_sales || 0).toLocaleString("en-IN", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })}`}
+          subtext={`${stats.today_invoices || 0} bill(s) today`}
+          icon={<TrendingUp size={24} />}
+          color="bg-gold"
+        />
         <StatCard
           title="Net Sales Revenue"
           value={`₹${parseFloat(stats.total_revenue || 0).toLocaleString("en-IN", {

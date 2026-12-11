@@ -91,3 +91,42 @@ class ReportsRBACAndExportTests(APITestCase):
             self.assertEqual(resp.status_code, status.HTTP_200_OK)
             self.assertEqual(resp.data["total_cost"], 600.0)
             self.assertEqual(resp.data["gross_profit"], 400.0)
+
+
+    def test_dashboard_returns_today_sales_and_today_invoices(self):
+        p1, p2 = self._auth_as(self.owner, "OWNER")
+        now_utc = datetime.utcnow()
+        today_invs = [
+            SimpleNamespace(total=Decimal("500.00"), created_at=now_utc),
+            SimpleNamespace(total=Decimal("250.00"), created_at=now_utc),
+        ]
+        today_returns = [SimpleNamespace(total_refund=Decimal("100.00"))]
+
+        with p1, p2, patch("reports.views.StoreProfile") as mock_profile, patch(
+            "reports.views.Product"
+        ) as mock_prod, patch("reports.views.Customer") as mock_cust, patch(
+            "reports.views.Invoice"
+        ) as mock_inv, patch(
+            "reports.views.InvoiceReturn"
+        ) as mock_ret:
+            mock_profile.objects.return_value.first.return_value = SimpleNamespace(
+                low_stock_threshold=5
+            )
+            mock_prod.objects.return_value.count.return_value = 3
+            mock_prod.objects.filter.return_value.only.return_value = []
+            mock_cust.objects.count.return_value = 2
+
+            active_qs = SimpleNamespace(
+                count=lambda: 2,
+                only=lambda *args: today_invs,
+                filter=lambda **kwargs: SimpleNamespace(only=lambda *args: today_invs),
+            )
+            mock_inv.objects.filter.return_value = active_qs
+            mock_inv.objects.order_by.return_value.__getitem__.return_value = []
+            mock_ret.objects.filter.return_value.only.return_value = today_returns
+
+            resp = self.client.get("/api/reports/dashboard/")
+            self.assertEqual(resp.status_code, status.HTTP_200_OK)
+            self.assertEqual(resp.data["today_sales"], 650.0)
+            self.assertEqual(resp.data["today_invoices"], 2)
+            self.assertIn("today_date", resp.data)

@@ -664,3 +664,98 @@ class AdminDashboardStatsTests(APITestCase):
         self.assertEqual(data["recent_shops"][0]["slug"], "alpha-mart")
         self.assertEqual(data["at_risk_shops"], [])
 
+
+
+class AdminShopVerifyOwnerTests(APITestCase):
+    def setUp(self):
+        from accounts.models import UserIdentity
+
+        cache.clear()
+        cache.set(
+            MAINTENANCE_CACHE_KEY,
+            {"maintenance_mode": False, "maintenance_message": ""},
+            60,
+        )
+        self.client = APIClient()
+        self.admin_user = User.objects.create_user(
+            username="super_verify_admin",
+            password="Password!123",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.owner_user = User.objects.create_user(
+            username="shop_verify_owner",
+            email="unverified_owner@example.com",
+            password="Password!123",
+        )
+        UserIdentity.objects.create(
+            user=self.owner_user,
+            email="unverified_owner@example.com",
+            email_verified=False,
+        )
+        self.regular_user = User.objects.create_user(
+            username="regular_non_admin",
+            password="Password!123",
+        )
+        self.store_oid = ObjectId()
+
+    def _auth_admin(self, user):
+        token = RefreshToken.for_user(user)
+        token["admin_console"] = True
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {str(token.access_token)}")
+
+    def test_non_admin_cannot_verify_shop_owner(self):
+        self._auth_admin(self.regular_user)
+        resp = self.client.post(
+            f"/api/admin/shops/{self.store_oid}/verify-owner/",
+            {"verified": True, "reason": "Unauthorized check"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    @patch("tenants.views_admin.record_platform_audit")
+    @patch("tenants.views_admin.StoreProfile")
+    @patch("tenants.views_admin.StoreMembership")
+    @patch("tenants.views_admin.Store")
+    def test_super_admin_can_verify_shop_owner_idempotently(
+        self, mock_store_cls, mock_membership_cls, mock_profile_cls, mock_audit
+    ):
+        from accounts.models import UserIdentity
+
+        self._auth_admin(self.admin_user)
+        mock_store_cls.objects.return_value.first.return_value = SimpleNamespace(
+            id=self.store_oid,
+            name="Relaxwomenswear",
+            slug="relaxwomenswear",
+        )
+        mock_membership_cls.objects.return_value.first.return_value = SimpleNamespace(
+            user_id=str(self.owner_user.id),
+            store_id=str(self.store_oid),
+            role="OWNER",
+            is_active=True,
+        )
+        mock_profile_cls.objects.return_value.first.return_value = SimpleNamespace(
+            trade_name="Relaxwomenswear",
+            email="unverified_owner@example.com",
+            phone="+918270652229",
+        )
+
+        resp = self.client.post(
+            f"/api/admin/shops/{self.store_oid}/verify-owner/",
+            {"verified": True, "reason": "Confirmed via phone"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(resp.data["email_verified"])
+        self.assertTrue(UserIdentity.objects.get(user=self.owner_user).email_verified)
+        self.assertEqual(mock_audit.call_count, 1)
+
+        # Idempotent retry should not emit duplicate audit log
+        resp2 = self.client.post(
+            f"/api/admin/shops/{self.store_oid}/verify-owner/",
+            {"verified": True, "reason": "Retry"},
+            format="json",
+        )
+        self.assertEqual(resp2.status_code, status.HTTP_200_OK)
+        self.assertTrue(resp2.data["email_verified"])
+        self.assertEqual(mock_audit.call_count, 1)
