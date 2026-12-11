@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, KeyRound, LifeBuoy, Lock, Mail } from "lucide-react";
 import KanakkuLogo from "../../components/Brand/KanakkuLogo";
+import { PasswordInput } from "../../components/ui";
 import api, { completeSupportRecovery } from "../../services/api";
 import "../Login/Login.css";
 
@@ -182,32 +183,26 @@ const ResetPassword = () => {
 
               <div className="kn-field">
                 <label htmlFor="rp-password">New Password *</label>
-                <div className="kn-input-wrap">
-                  <Lock className="kn-input-icon" size={18} />
-                  <input
-                    id="rp-password"
-                    type="password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    minLength={8}
-                    required
-                  />
-                </div>
+                <PasswordInput
+                  id="rp-password"
+                  icon={Lock}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  minLength={8}
+                  required
+                />
               </div>
 
               <div className="kn-field">
                 <label htmlFor="rp-confirm-password">Confirm New Password *</label>
-                <div className="kn-input-wrap">
-                  <Lock className="kn-input-icon" size={18} />
-                  <input
-                    id="rp-confirm-password"
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    minLength={8}
-                    required
-                  />
-                </div>
+                <PasswordInput
+                  id="rp-confirm-password"
+                  icon={Lock}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  minLength={8}
+                  required
+                />
               </div>
 
               <button type="submit" className="kn-auth-submit" disabled={loading}>

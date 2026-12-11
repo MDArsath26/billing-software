@@ -29,6 +29,7 @@ import SupportTickets from "./pages/SuperAdmin/SupportTickets";
 import RecoveryQueue from "./pages/SuperAdmin/RecoveryQueue";
 import AdminLayout from "./components/SuperAdminLayout/AdminLayout";
 import AdminProtectedRoute from "./components/SuperAdminLayout/AdminProtectedRoute";
+import { ToastProvider } from "./components/ui";
 import "./App.css";
 
 const ProtectedRoute = ({ children }) => {
@@ -69,8 +70,9 @@ const OnboardingRoute = ({ children }) => {
 
 function App() {
   return (
-    <Router>
-      <AuthProvider>
+    <ToastProvider>
+      <Router>
+        <AuthProvider>
         <Routes>
           {/* Super Admin Portal Routes */}
           <Route path="/super-admin/login" element={<AdminLogin />} />
@@ -134,7 +136,8 @@ function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AuthProvider>
-    </Router>
+      </Router>
+    </ToastProvider>
   );
 }
 

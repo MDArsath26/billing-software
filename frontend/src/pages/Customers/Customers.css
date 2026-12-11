@@ -28,21 +28,6 @@
     padding-left: 2.35rem;
 }
 
-.text-center {
-    text-align: center;
-    padding: 2rem;
-    color: #64748b;
-}
-
-.text-gray {
-    color: #94a3b8;
-}
-
-.font-bold {
-    font-weight: 500;
-    color: #1e293b;
-}
-
 .modal-overlay {
     position: fixed;
     top: 0;

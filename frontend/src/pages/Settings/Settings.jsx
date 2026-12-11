@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Layers, Lock, Receipt, Save, ShieldCheck, Store } from "lucide-react";
 import GoogleSignInButton from "../../components/Auth/GoogleSignInButton";
+import { PasswordInput } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import api, {
   confirmSecondaryVerification,
@@ -638,35 +639,35 @@ const Settings = () => {
                 <h3 className="font-bold text-sm">Change Password</h3>
                 <div className="form-group">
                   <label>Current Password</label>
-                  <input
-                    type="password"
+                  <PasswordInput
                     value={passwordData.old_password}
                     onChange={(e) =>
                       setPasswordData({ ...passwordData, old_password: e.target.value })
                     }
+                    autoComplete="current-password"
                     required
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="form-group">
                     <label>New Password</label>
-                    <input
-                      type="password"
+                    <PasswordInput
                       value={passwordData.new_password}
                       onChange={(e) =>
                         setPasswordData({ ...passwordData, new_password: e.target.value })
                       }
+                      autoComplete="new-password"
                       required
                     />
                   </div>
                   <div className="form-group">
                     <label>Confirm New Password</label>
-                    <input
-                      type="password"
+                    <PasswordInput
                       value={passwordData.confirm_password}
                       onChange={(e) =>
                         setPasswordData({ ...passwordData, confirm_password: e.target.value })
                       }
+                      autoComplete="new-password"
                       required
                     />
                   </div>
