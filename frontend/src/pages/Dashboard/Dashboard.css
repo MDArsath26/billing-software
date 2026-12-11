@@ -58,6 +58,11 @@
   font-size: 1.2rem;
 }
 
+.stat-icon.bg-gold {
+  background-color: rgba(245, 166, 35, 0.16);
+  color: #b45309;
+}
+
 .stat-icon.bg-green {
   background-color: #dcfce7;
   color: #16a34a;
@@ -91,6 +96,14 @@
   color: #1e293b; /* Slate 800 */
   margin: 0;
   line-height: 1;
+}
+
+.stat-subtext {
+  display: inline-block;
+  margin-top: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748b;
 }
 
 /* --- Content Grid (Chart & Low Stock) --- */

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Lock, User } from "lucide-react";
 import CaptchaWidget from "../../components/Auth/CaptchaWidget";
 import KanakkuLogo from "../../components/Brand/KanakkuLogo";
+import { PasswordInput } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { getOnboardingConfig } from "../../services/api";
 import "./Login.css";
@@ -164,18 +165,15 @@ const Login = () => {
 
             <div className="kn-field">
               <label htmlFor="login-password">Password</label>
-              <div className="kn-input-wrap">
-                <Lock className="kn-input-icon" size={18} />
-                <input
-                  id="login-password"
-                  type="password"
-                  autoComplete="current-password"
-                  placeholder="Enter your password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-              </div>
+              <PasswordInput
+                id="login-password"
+                icon={Lock}
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
             </div>
 
             {captchaEnabled && (

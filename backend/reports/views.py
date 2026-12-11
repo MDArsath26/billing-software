@@ -1,6 +1,7 @@
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -79,9 +80,42 @@ class DashboardStatsAPIView(APIView):
         except ValueError:
             days_param = 7
 
-        today = datetime.utcnow().date()
+        tz_name = getattr(request.tenant, "time_zone", None) or "Asia/Kolkata"
+        try:
+            store_tz = ZoneInfo(tz_name)
+        except Exception:
+            store_tz = timezone.utc
+
+        now_local = datetime.now(timezone.utc).astimezone(store_tz)
+        today = now_local.date()
+        today_start_local = datetime.combine(today, datetime.min.time(), tzinfo=store_tz)
+        today_end_local = today_start_local + timedelta(days=1)
+        today_start_utc = today_start_local.astimezone(timezone.utc).replace(tzinfo=None)
+        today_end_utc = today_end_local.astimezone(timezone.utc).replace(tzinfo=None)
+
+        today_invoices_list = list(
+            active_invoices_qs.filter(
+                created_at__gte=today_start_utc,
+                created_at__lt=today_end_utc,
+            ).only("total")
+        )
+        today_gross_sales = sum(float(inv.total or 0) for inv in today_invoices_list)
+        today_refunds = sum(
+            float(r.total_refund or 0)
+            for r in InvoiceReturn.objects.filter(
+                created_at__gte=today_start_utc,
+                created_at__lt=today_end_utc,
+            ).only("total_refund")
+        )
+        today_sales = round(max(0.0, today_gross_sales - today_refunds), 2)
+        today_invoices_count = len(today_invoices_list)
+
         start_date = today - timedelta(days=days_param - 1)
-        start_dt = datetime.combine(start_date, datetime.min.time())
+        start_dt = (
+            datetime.combine(start_date, datetime.min.time(), tzinfo=store_tz)
+            .astimezone(timezone.utc)
+            .replace(tzinfo=None)
+        )
 
         recent_invoices = active_invoices_qs.filter(created_at__gte=start_dt).only(
             "created_at", "total"
@@ -92,7 +126,14 @@ class DashboardStatsAPIView(APIView):
             daily_map[d.strftime("%Y-%m-%d")] = 0.0
 
         for inv in recent_invoices:
-            date_str = inv.created_at.date().strftime("%Y-%m-%d")
+            if not inv.created_at:
+                continue
+            inv_utc = (
+                inv.created_at.replace(tzinfo=timezone.utc)
+                if inv.created_at.tzinfo is None
+                else inv.created_at.astimezone(timezone.utc)
+            )
+            date_str = inv_utc.astimezone(store_tz).date().strftime("%Y-%m-%d")
             if date_str in daily_map:
                 daily_map[date_str] += float(inv.total or 0)
 
@@ -115,6 +156,9 @@ class DashboardStatsAPIView(APIView):
 
         return Response(
             {
+                "today_sales": today_sales,
+                "today_invoices": today_invoices_count,
+                "today_date": today.strftime("%Y-%m-%d"),
                 "total_invoices": total_invoices,
                 "total_products": total_products,
                 "total_revenue": round(total_revenue, 2),

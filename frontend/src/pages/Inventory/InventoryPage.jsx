@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ArrowDownUp, Boxes, History, Plus, Search, X } from "lucide-react";
+import { ArrowDownUp, Boxes, History, Plus, X } from "lucide-react";
+import { SearchInput } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import api from "../../services/api";
 
@@ -107,16 +108,12 @@ const InventoryPage = () => {
 
       {tab === "balances" && (
         <>
-          <div className="flex justify-between items-center flex-wrap gap-3">
-            <div className="search-wrapper">
-              <Search size={18} className="search-icon" />
-              <input
-                type="text"
-                placeholder="Search SKU or product name..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
+          <div className="flex justify-between items-center flex-wrap gap-3 mb-4">
+            <SearchInput
+              placeholder="Search SKU or product name..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
 
             <label className="flex items-center gap-2 text-sm font-semibold cursor-pointer">
               <input

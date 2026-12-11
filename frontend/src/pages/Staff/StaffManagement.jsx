@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Shield, UserPlus, X } from "lucide-react";
+import { PasswordInput } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import api from "../../services/api";
 
@@ -249,11 +250,12 @@ const StaffManagement = () => {
                 </div>
                 <div>
                   <label className="text-sm font-semibold block mb-1">Initial Password *</label>
-                  <input
-                    type="password"
+                  <PasswordInput
                     minLength={8}
                     value={form.password}
                     onChange={(e) => setForm({ ...form, password: e.target.value })}
+                    autoComplete="new-password"
+                    placeholder="At least 8 characters"
                   />
                 </div>
               </div>

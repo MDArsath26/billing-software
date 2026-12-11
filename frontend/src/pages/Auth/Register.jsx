@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import CaptchaWidget from "../../components/Auth/CaptchaWidget";
 import KanakkuLogo from "../../components/Brand/KanakkuLogo";
+import { PasswordInput } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { getOnboardingConfig, registerAccount } from "../../services/api";
 import "../Login/Login.css";
@@ -237,36 +238,30 @@ const Register = () => {
 
             <div className="kn-field">
               <label htmlFor="reg-password">Password *</label>
-              <div className="kn-input-wrap">
-                <Lock className="kn-input-icon" size={18} />
-                <input
-                  id="reg-password"
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder="At least 8 characters"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  minLength={8}
-                  required
-                />
-              </div>
+              <PasswordInput
+                id="reg-password"
+                icon={Lock}
+                autoComplete="new-password"
+                placeholder="At least 8 characters"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                minLength={8}
+                required
+              />
             </div>
 
             <div className="kn-field">
               <label htmlFor="reg-confirm-password">Confirm Password *</label>
-              <div className="kn-input-wrap">
-                <Lock className="kn-input-icon" size={18} />
-                <input
-                  id="reg-confirm-password"
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder="Re-enter your password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  minLength={8}
-                  required
-                />
-              </div>
+              <PasswordInput
+                id="reg-confirm-password"
+                icon={Lock}
+                autoComplete="new-password"
+                placeholder="Re-enter your password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                minLength={8}
+                required
+              />
             </div>
 
             {captchaEnabled && (

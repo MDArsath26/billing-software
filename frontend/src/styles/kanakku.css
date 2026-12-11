@@ -1,30 +1,60 @@
 /* ==========================================================================
    KANAKKU DESIGN SYSTEM — BRAND TOKENS & SHARED UI PRIMITIVES
-   Derived from KANAKKU Premium Fintech Brand Logo:
-   Obsidian Carbon + Fintech Gold (#F5A623) + Electric Cyan Blue (#0EA5E9)
+   Charcoal / Obsidian Primary + Fintech Gold (#F5A623) Accent
    ========================================================================== */
 
 :root {
+  /* Brand Surfaces & Charcoal / Black */
   --kn-obsidian: #0a0d12;
   --kn-obsidian-2: #121722;
   --kn-obsidian-3: #1b2232;
+  --kn-charcoal: #1e293b;
+
+  /* Gold Accent */
   --kn-gold: #f5a623;
+  --kn-gold-hover: #d97706;
   --kn-gold-light: #fbbf24;
   --kn-gold-soft: rgba(245, 166, 35, 0.14);
+
+  /* Informational / Legacy Accent */
   --kn-blue: #0ea5e9;
   --kn-blue-deep: #2563eb;
   --kn-blue-soft: rgba(14, 165, 233, 0.14);
-  --kn-emerald: #10b981;
-  --kn-emerald-soft: rgba(16, 185, 129, 0.12);
-  --kn-red: #ef4444;
-  --kn-red-soft: rgba(239, 68, 68, 0.12);
+
+  /* Semantic Status Only */
+  --kn-success: #047857;
+  --kn-success-soft: #dcfce7;
+  --kn-warning: #b45309;
+  --kn-warning-soft: #fef3c7;
+  --kn-danger: #dc2626;
+  --kn-danger-soft: #fee2e2;
+  --kn-info: #0369a1;
+  --kn-info-soft: #e0f2fe;
+
+  /* Neutrals */
   --kn-canvas: #f4f7fb;
   --kn-surface: #ffffff;
+  --kn-surface-muted: #f8fafc;
   --kn-border: #e2e8f0;
+  --kn-border-strong: #cbd5e1;
   --kn-ink: #0f172a;
   --kn-muted: #64748b;
+
+  /* Typography, Spacing, Radii, Shadows & Motion */
+  --kn-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --kn-space-1: 0.25rem;
+  --kn-space-2: 0.5rem;
+  --kn-space-3: 0.75rem;
+  --kn-space-4: 1rem;
+  --kn-space-6: 1.5rem;
+  --kn-radius-sm: 8px;
   --kn-radius: 12px;
+  --kn-radius-lg: 16px;
+  --kn-shadow-sm: 0 1px 3px rgba(10, 13, 18, 0.06);
   --kn-shadow: 0 4px 20px -4px rgba(10, 13, 18, 0.06);
+  --kn-shadow-lg: 0 20px 45px rgba(10, 13, 18, 0.22);
+  --kn-transition: 0.16s ease;
+  --kn-focus-ring: 0 0 0 3px rgba(245, 166, 35, 0.24);
 }
 
 .kn-brand-lockup {
