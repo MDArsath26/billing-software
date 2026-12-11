@@ -91,3 +91,11 @@
   flex: 1;
   font-size: 1.05rem;
 }
+
+
+@media (max-width: 767px) {
+  .kn-stepper--sm .kn-stepper__btn {
+    min-width: 38px;
+    min-height: 38px;
+  }
+}

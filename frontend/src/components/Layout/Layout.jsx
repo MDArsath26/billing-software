@@ -1,6 +1,14 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Bell, CheckCheck, Menu } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import {
+  Bell,
+  CheckCheck,
+  ChevronDown,
+  HelpCircle,
+  LogOut,
+  Menu,
+  Settings,
+} from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import {
   getStoreNotifications,
@@ -36,8 +44,12 @@ const Layout = () => {
   useMobileViewport();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [notifFilter, setNotifFilter] = useState("all");
+  const [profileOpen, setProfileOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const notifRef = useRef(null);
+  const profileRef = useRef(null);
 
   const loadNotifications = useCallback(async () => {
     if (!user?.active_store_id) return;
@@ -86,16 +98,29 @@ const Layout = () => {
   };
 
   useEffect(() => {
-    if (!isSidebarOpen && !notifOpen) return undefined;
+    if (!isSidebarOpen && !notifOpen && !profileOpen) return undefined;
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
         setIsSidebarOpen(false);
         setNotifOpen(false);
+        setProfileOpen(false);
+      }
+    };
+    const handleMouseDown = (e) => {
+      if (notifOpen && notifRef.current && !notifRef.current.contains(e.target)) {
+        setNotifOpen(false);
+      }
+      if (profileOpen && profileRef.current && !profileRef.current.contains(e.target)) {
+        setProfileOpen(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isSidebarOpen, notifOpen]);
+    document.addEventListener("mousedown", handleMouseDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handleMouseDown);
+    };
+  }, [isSidebarOpen, notifOpen, profileOpen]);
 
   useEffect(() => {
     if (!isSidebarOpen) return undefined;
@@ -118,6 +143,9 @@ const Layout = () => {
   const pageTitle =
     ROUTE_TITLES.find((r) => location.pathname.startsWith(r.prefix))?.title || "Kanakku Retail";
 
+  const visibleNotifications =
+    notifFilter === "unread" ? notifications.filter((n) => !n.is_read) : notifications;
+
   return (
     <div className="app-container">
       <Sidebar isSidebarOpen={isSidebarOpen} setIsSidebarOpen={setIsSidebarOpen} />
@@ -135,7 +163,12 @@ const Layout = () => {
             >
               <Menu size={22} />
             </button>
-            <span className="kn-topbar-title">{pageTitle}</span>
+            <div className="kn-topbar-heading">
+              {activeStore?.store_name && (
+                <span className="kn-topbar-breadcrumb">{activeStore.store_name}</span>
+              )}
+              <span className="kn-topbar-title">{pageTitle}</span>
+            </div>
           </div>
 
           <div className="kn-topbar-right">
@@ -156,25 +189,46 @@ const Layout = () => {
 
             {user?.role && <span className="kn-role-pill">{user.role}</span>}
 
-            <div className="relative">
+            <div className="relative" ref={notifRef}>
               <button
                 type="button"
                 className="kn-notif-btn"
                 onClick={() => {
                   const next = !notifOpen;
                   setNotifOpen(next);
+                  setProfileOpen(false);
                   if (next) loadNotifications();
                 }}
                 aria-label="Notifications"
+                aria-expanded={notifOpen}
+                aria-haspopup="dialog"
               >
                 <Bell size={18} />
                 {unreadCount > 0 && <span className="kn-notif-dot">{unreadCount}</span>}
               </button>
 
               {notifOpen && (
-                <div className="kn-notif-popover">
-                  <div className="flex items-center justify-between p-3 border-b bg-gray-50">
-                    <span className="font-bold text-sm">Notifications</span>
+                <div className="kn-notif-popover" role="dialog" aria-label="Notifications">
+                  <div className="flex items-center justify-between flex-wrap p-3 border-b bg-gray-50 gap-2">
+                    <div className="flex items-center flex-wrap gap-2">
+                      <span className="font-bold text-sm">Notifications</span>
+                      <div className="kn-notif-tabs">
+                        <button
+                          type="button"
+                          className={`kn-notif-tab ${notifFilter === "all" ? "active" : ""}`}
+                          onClick={() => setNotifFilter("all")}
+                        >
+                          All
+                        </button>
+                        <button
+                          type="button"
+                          className={`kn-notif-tab ${notifFilter === "unread" ? "active" : ""}`}
+                          onClick={() => setNotifFilter("unread")}
+                        >
+                          Unread ({unreadCount})
+                        </button>
+                      </div>
+                    </div>
                     {unreadCount > 0 && (
                       <button
                         type="button"
@@ -182,34 +236,104 @@ const Layout = () => {
                         className="btn btn-secondary btn-sm"
                       >
                         <CheckCheck size={13} />
-                        <span>Mark all read</span>
+                        <span>Mark all</span>
                       </button>
                     )}
                   </div>
                   <div className="max-h-48 overflow-y-auto">
-                    {notifications.length === 0 ? (
+                    {visibleNotifications.length === 0 ? (
                       <div className="p-4 text-center text-sm text-gray-500">
-                        No notifications yet.
+                        {notifFilter === "unread" ? "No unread notifications." : "No notifications yet."}
                       </div>
                     ) : (
-                      notifications.map((n) => (
-                        <div
+                      visibleNotifications.map((n) => (
+                        <button
+                          type="button"
                           key={n.id}
                           onClick={() => !n.is_read && handleMarkRead(n.id)}
-                          className="p-3 border-b cursor-pointer"
-                          style={{
-                            background: n.is_read ? "#ffffff" : "#f0f9ff",
-                          }}
+                          className={`kn-notif-item ${!n.is_read ? "is-unread" : ""}`}
+                          aria-label={
+                            n.is_read
+                              ? n.title
+                              : `${n.title}. Unread notification. Activate to mark as read.`
+                          }
                         >
-                          <div className="flex items-center justify-between">
-                            <span className="font-semibold text-sm">{n.title}</span>
-                            {!n.is_read && <span className="kn-pill kn-pill--info">New</span>}
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-sm text-gray-900">{n.title}</span>
+                            {!n.is_read && <span className="kn-pill kn-pill--gold">New</span>}
                           </div>
                           <p className="text-xs text-gray-600 mt-1">{n.message}</p>
-                        </div>
+                        </button>
                       ))
                     )}
                   </div>
+                </div>
+              )}
+            </div>
+
+            <div className="relative" ref={profileRef}>
+              <button
+                type="button"
+                className="kn-profile-btn"
+                onClick={() => {
+                  setProfileOpen((prev) => !prev);
+                  setNotifOpen(false);
+                }}
+                aria-label="User account menu"
+                aria-expanded={profileOpen}
+                aria-haspopup="menu"
+              >
+                <span className="kn-profile-avatar" aria-hidden="true">
+                  {(user?.full_name || user?.username || "K").slice(0, 1).toUpperCase()}
+                </span>
+                <span className="kn-profile-name">
+                  {user?.full_name || user?.username || "Account"}
+                </span>
+                <ChevronDown size={14} className="text-gray-500" />
+              </button>
+
+              {profileOpen && (
+                <div className="kn-profile-popover" role="menu" aria-label="Account menu">
+                  <div className="kn-profile-popover-head">
+                    <div className="font-bold text-sm">
+                      {user?.full_name || user?.username}
+                    </div>
+                    <div className="text-xs text-gray-500">
+                      {user?.email || user?.username} · {user?.role}
+                    </div>
+                  </div>
+                  {hasPermission("settings.read") && (
+                    <Link
+                      to="/settings"
+                      className="kn-profile-menu-item"
+                      role="menuitem"
+                      onClick={() => setProfileOpen(false)}
+                    >
+                      <Settings size={15} />
+                      <span>Shop Settings</span>
+                    </Link>
+                  )}
+                  <Link
+                    to="/help"
+                    className="kn-profile-menu-item"
+                    role="menuitem"
+                    onClick={() => setProfileOpen(false)}
+                  >
+                    <HelpCircle size={15} />
+                    <span>Plan &amp; Support</span>
+                  </Link>
+                  <button
+                    type="button"
+                    className="kn-profile-menu-item is-danger"
+                    role="menuitem"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      handleMobileLogout();
+                    }}
+                  >
+                    <LogOut size={15} />
+                    <span>Sign Out</span>
+                  </button>
                 </div>
               )}
             </div>

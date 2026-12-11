@@ -1,4 +1,5 @@
-import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter as Router, Link, Navigate, Route, Routes } from "react-router-dom";
+import { Shield } from "lucide-react";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import Layout from "./components/Layout/Layout";
 import Login from "./pages/Login/Login";
@@ -29,11 +30,11 @@ import SupportTickets from "./pages/SuperAdmin/SupportTickets";
 import RecoveryQueue from "./pages/SuperAdmin/RecoveryQueue";
 import AdminLayout from "./components/SuperAdminLayout/AdminLayout";
 import AdminProtectedRoute from "./components/SuperAdminLayout/AdminProtectedRoute";
-import { ToastProvider } from "./components/ui";
+import { EmptyState, ToastProvider } from "./components/ui";
 import "./App.css";
 
-const ProtectedRoute = ({ children }) => {
-  const { user, loading } = useAuth();
+const ProtectedRoute = ({ children, requiredPermission = null }) => {
+  const { user, loading, hasPermission } = useAuth();
 
   if (loading) {
     return <div className="loading-screen">Loading Kanakku...</div>;
@@ -45,6 +46,25 @@ const ProtectedRoute = ({ children }) => {
 
   if (user.requires_shop_setup) {
     return <Navigate to="/onboarding/shop-setup" replace />;
+  }
+
+  if (requiredPermission && !hasPermission(requiredPermission)) {
+    return (
+      <div className="page-container">
+        <div className="card p-6">
+          <EmptyState
+            icon={Shield}
+            title="Access Restricted"
+            description="Your current role does not have permission to access this section."
+            action={
+              <Link to="/dashboard" className="btn btn-gold">
+                Back to Dashboard
+              </Link>
+            }
+          />
+        </div>
+      </div>
+    );
   }
 
   return children;
@@ -119,17 +139,94 @@ function App() {
             }
           >
             <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/products" element={<ProductList />} />
-            <Route path="/products/new" element={<ProductForm />} />
-            <Route path="/products/:id" element={<ProductForm />} />
-            <Route path="/inventory" element={<InventoryPage />} />
-            <Route path="/customers" element={<CustomerList />} />
-            <Route path="/sales" element={<InvoiceList />} />
-            <Route path="/sales/new" element={<InvoiceForm />} />
-            <Route path="/sales/:id" element={<InvoiceForm />} />
-            <Route path="/reports" element={<Reports />} />
-            <Route path="/staff" element={<StaffManagement />} />
-            <Route path="/settings" element={<Settings />} />
+            <Route
+              path="/products"
+              element={
+                <ProtectedRoute requiredPermission="products.read">
+                  <ProductList />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/products/new"
+              element={
+                <ProtectedRoute requiredPermission="products.write">
+                  <ProductForm />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/products/:id"
+              element={
+                <ProtectedRoute requiredPermission="products.write">
+                  <ProductForm />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/inventory"
+              element={
+                <ProtectedRoute requiredPermission="inventory.read">
+                  <InventoryPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/customers"
+              element={
+                <ProtectedRoute requiredPermission="customers.read">
+                  <CustomerList />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/sales"
+              element={
+                <ProtectedRoute requiredPermission="invoices.read">
+                  <InvoiceList />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/sales/new"
+              element={
+                <ProtectedRoute requiredPermission="invoices.create">
+                  <InvoiceForm />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/sales/:id"
+              element={
+                <ProtectedRoute requiredPermission="invoices.read">
+                  <InvoiceForm />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/reports"
+              element={
+                <ProtectedRoute requiredPermission="reports.sales">
+                  <Reports />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/staff"
+              element={
+                <ProtectedRoute requiredPermission="staff.read">
+                  <StaffManagement />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/settings"
+              element={
+                <ProtectedRoute requiredPermission="settings.read">
+                  <Settings />
+                </ProtectedRoute>
+              }
+            />
             <Route path="/help" element={<HelpAndData />} />
           </Route>
 
