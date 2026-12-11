@@ -1,6 +1,6 @@
-import React from "react";
+import React, { useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { LogOut, PlusCircle, X } from "lucide-react";
+import { ChevronDown, LogOut, PlusCircle, X } from "lucide-react";
 import KanakkuLogo from "../Brand/KanakkuLogo";
 import { useAuth } from "../../context/AuthContext";
 import {
@@ -13,6 +13,7 @@ const Sidebar = ({ isSidebarOpen, setIsSidebarOpen }) => {
   const { user, logout, hasPermission } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [collapsedGroups, setCollapsedGroups] = useState({});
 
   const handleLogout = () => {
     logout();
@@ -21,6 +22,25 @@ const Sidebar = ({ isSidebarOpen, setIsSidebarOpen }) => {
 
   const activeStore = user?.stores?.find((s) => s.store_id === user.active_store_id) || user?.stores?.[0];
   const navItems = getOwnerNavItems(hasPermission);
+
+  const groupedNav = useMemo(() => {
+    const groups = [];
+    const byName = new Map();
+    for (const item of navItems) {
+      const groupName = item.group || "Workspace";
+      if (!byName.has(groupName)) {
+        const entry = { name: groupName, items: [] };
+        byName.set(groupName, entry);
+        groups.push(entry);
+      }
+      byName.get(groupName).items.push(item);
+    }
+    return groups;
+  }, [navItems]);
+
+  const toggleGroup = (name) => {
+    setCollapsedGroups((prev) => ({ ...prev, [name]: !prev[name] }));
+  };
 
   return (
     <>
@@ -52,22 +72,45 @@ const Sidebar = ({ isSidebarOpen, setIsSidebarOpen }) => {
         )}
 
         <nav className="sidebar-nav">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = isOwnerNavPathActive(location.pathname, item.path);
-
+          {groupedNav.map((group) => {
+            const isCollapsed = Boolean(collapsedGroups[group.name]);
             return (
-              <Link
-                key={item.path}
-                to={item.path}
-                className={`nav-item ${isActive ? "active" : ""}`}
-                onClick={() => setIsSidebarOpen(false)}
-              >
-                <span className="icon-wrapper">
-                  <Icon size={18} />
-                </span>
-                <span className="link-text">{item.label}</span>
-              </Link>
+              <div key={group.name} className="kn-nav-group">
+                <button
+                  type="button"
+                  className="kn-nav-group-toggle"
+                  onClick={() => toggleGroup(group.name)}
+                  aria-expanded={!isCollapsed}
+                >
+                  <span>{group.name}</span>
+                  <ChevronDown
+                    size={13}
+                    className={`kn-nav-group-chevron ${isCollapsed ? "is-collapsed" : ""}`}
+                  />
+                </button>
+                {!isCollapsed && (
+                  <div className="kn-nav-group-items">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const isActive = isOwnerNavPathActive(location.pathname, item.path);
+                      return (
+                        <Link
+                          key={item.path}
+                          to={item.path}
+                          className={`nav-item ${isActive ? "active" : ""}`}
+                          aria-current={isActive ? "page" : undefined}
+                          onClick={() => setIsSidebarOpen(false)}
+                        >
+                          <span className="icon-wrapper">
+                            <Icon size={18} />
+                          </span>
+                          <span className="link-text">{item.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             );
           })}
         </nav>
@@ -78,6 +121,17 @@ const Sidebar = ({ isSidebarOpen, setIsSidebarOpen }) => {
               <PlusCircle size={16} />
               <span>Quick POS Bill</span>
             </Link>
+          )}
+          {user && (
+            <div className="kn-sidebar-user">
+              <div className="kn-sidebar-user-avatar" aria-hidden="true">
+                {(user.full_name || user.username || "K").slice(0, 1).toUpperCase()}
+              </div>
+              <div className="kn-sidebar-user-meta">
+                <div className="kn-sidebar-user-name">{user.full_name || user.username}</div>
+                <div className="kn-sidebar-user-role">{user.role || "OWNER"}</div>
+              </div>
+            </div>
           )}
           <button type="button" onClick={handleLogout} className="nav-item logout-item">
             <span className="icon-wrapper">
