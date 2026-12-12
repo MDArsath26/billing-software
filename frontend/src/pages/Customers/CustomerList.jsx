@@ -1,19 +1,34 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Download, Edit, History, Plus, Search, Trash2, X } from "lucide-react";
+import { Download, Edit, History, Plus, ShoppingCart, Trash2, Users } from "lucide-react";
+import {
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  LoadingSkeleton,
+  Modal,
+  SearchInput,
+  StatusBadge,
+  useToast,
+} from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import api from "../../services/api";
 import "./Customers.css";
 
 const CustomerList = () => {
   const { hasPermission } = useAuth();
+  const toast = useToast();
   const canExport = hasPermission("customers.export");
+  const canCreateInvoice = hasPermission("invoices.create");
 
   const [customers, setCustomers] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [historyData, setHistoryData] = useState(null);
 
   const [formData, setFormData] = useState({ name: "", phone: "", email: "", address: "" });
@@ -37,13 +52,21 @@ const CustomerList = () => {
     fetchCustomers();
   }, [fetchCustomers]);
 
-  const handleDelete = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this customer?")) return;
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setError("");
     try {
-      await api.delete(`/api/customers/${id}/`);
+      await api.delete(`/api/customers/${deleteTarget.id}/`);
+      toast?.success?.(`Customer "${deleteTarget.name}" removed.`);
+      setDeleteTarget(null);
       fetchCustomers();
     } catch (err) {
-      setError(err?.response?.data?.detail || "Only Owners/Managers can delete customers.");
+      const msg = err?.response?.data?.detail || "Only Owners/Managers can delete customers.";
+      setError(msg);
+      toast?.error?.(msg);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -69,16 +92,21 @@ const CustomerList = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    setSaving(true);
     try {
       if (editingCustomer) {
         await api.put(`/api/customers/${editingCustomer.id}/`, formData);
+        toast?.success?.("Customer updated.");
       } else {
         await api.post("/api/customers/", formData);
+        toast?.success?.("Customer added.");
       }
       setShowModal(false);
       fetchCustomers();
     } catch (err) {
-      setError(err.response?.data?.phone?.[0] || "Failed to save customer.");
+      setError(err.response?.data?.phone?.[0] || err.response?.data?.detail || "Failed to save customer.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -122,7 +150,7 @@ const CustomerList = () => {
               <span>Export CSV</span>
             </button>
           )}
-          <button type="button" className="btn btn-primary" onClick={handleAddNew}>
+          <button type="button" className="btn btn-gold" onClick={handleAddNew}>
             <Plus size={18} />
             <span>Add Customer</span>
           </button>
@@ -133,42 +161,44 @@ const CustomerList = () => {
 
       <div className="card">
         <div className="table-actions">
-          <div className="search-bar">
-            <Search size={18} className="search-icon" />
-            <input
-              type="text"
-              placeholder="Search customers by name, phone, or email..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
+          <SearchInput
+            placeholder="Search customers by name, phone, or email..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
         </div>
 
-        <div className="table-responsive">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Phone</th>
-                <th>Address</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
+        {loading ? (
+          <div className="p-4">
+            <LoadingSkeleton variant="table" rows={5} />
+          </div>
+        ) : customers.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              icon={Users}
+              title="No customers found"
+              description="Add customer profiles to track repeat purchases and fast counter billing."
+              action={
+                <Button variant="gold" onClick={handleAddNew}>
+                  <Plus size={16} />
+                  <span>Add Customer</span>
+                </Button>
+              }
+            />
+          </div>
+        ) : (
+          <div className="table-responsive">
+            <table className="data-table">
+              <thead>
                 <tr>
-                  <td colSpan={4} className="text-center p-6">
-                    Loading...
-                  </td>
+                  <th>Name</th>
+                  <th>Phone</th>
+                  <th>Address</th>
+                  <th>Actions</th>
                 </tr>
-              ) : customers.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="text-center p-6 text-gray-500">
-                    No customers found.
-                  </td>
-                </tr>
-              ) : (
-                customers.map((customer) => (
+              </thead>
+              <tbody>
+                {customers.map((customer) => (
                   <tr key={customer.id}>
                     <td>
                       <div className="font-bold">{customer.name}</div>
@@ -192,6 +222,7 @@ const CustomerList = () => {
                           className="btn-icon"
                           onClick={() => handleEdit(customer)}
                           title="Edit"
+                          aria-label={`Edit ${customer.name}`}
                         >
                           <Edit size={16} />
                         </button>
@@ -199,8 +230,9 @@ const CustomerList = () => {
                           <button
                             type="button"
                             className="btn-icon delete-btn"
-                            onClick={() => handleDelete(customer.id)}
+                            onClick={() => setDeleteTarget(customer)}
                             title="Delete"
+                            aria-label={`Delete ${customer.name}`}
                           >
                             <Trash2 size={16} />
                           </button>
@@ -208,95 +240,96 @@ const CustomerList = () => {
                       </div>
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
-      {showModal && (
-        <div className="kn-modal-backdrop" onClick={() => setShowModal(false)}>
-          <div className="kn-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="kn-modal-header">
-              <h2>{editingCustomer ? "Edit Customer" : "Add New Customer"}</h2>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setShowModal(false)}
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-              {error && <div className="kn-alert kn-alert--error">{error}</div>}
-              <div>
-                <label className="text-sm font-semibold block mb-1">Name *</label>
-                <input
-                  type="text"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  required
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-sm font-semibold block mb-1">Phone *</label>
-                  <input
-                    type="text"
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="text-sm font-semibold block mb-1">Email (Optional)</label>
-                  <input
-                    type="email"
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="text-sm font-semibold block mb-1">Address</label>
-                <textarea
-                  rows="3"
-                  value={formData.address}
-                  onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                />
-              </div>
-              <div className="flex justify-end gap-2 mt-2">
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setShowModal(false)}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  Save Customer
-                </button>
-              </div>
-            </form>
+      <Modal
+        isOpen={showModal}
+        onClose={() => !saving && setShowModal(false)}
+        title={editingCustomer ? "Edit Customer" : "Add New Customer"}
+        size="md"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setShowModal(false)} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" form="kn-customer-form" variant="gold" loading={saving}>
+              {editingCustomer ? "Update Customer" : "Save Customer"}
+            </Button>
           </div>
-        </div>
-      )}
-
-      {historyData && (
-        <div className="kn-modal-backdrop" onClick={() => setHistoryData(null)}>
-          <div className="kn-modal kn-modal--lg" onClick={(e) => e.stopPropagation()}>
-            <div className="kn-modal-header">
-              <h2>Purchase History — {historyData.customer?.name}</h2>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setHistoryData(null)}
-              >
-                <X size={16} />
-              </button>
+        }
+      >
+        <form id="kn-customer-form" onSubmit={handleSubmit} className="flex flex-col gap-3">
+          {error && <div className="kn-alert kn-alert--error">{error}</div>}
+          <div>
+            <label className="text-sm font-semibold block mb-1">Name *</label>
+            <input
+              type="text"
+              value={formData.name}
+              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              required
+            />
+          </div>
+          <div className="grid-2">
+            <div>
+              <label className="text-sm font-semibold block mb-1">Phone *</label>
+              <input
+                type="text"
+                value={formData.phone}
+                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                required
+              />
             </div>
-            <div className="kn-alert kn-alert--info flex justify-between flex-wrap gap-2">
+            <div>
+              <label className="text-sm font-semibold block mb-1">Email (Optional)</label>
+              <input
+                type="email"
+                value={formData.email}
+                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+              />
+            </div>
+          </div>
+          <div>
+            <label className="text-sm font-semibold block mb-1">Address</label>
+            <textarea
+              rows="3"
+              value={formData.address}
+              onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+            />
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(historyData)}
+        onClose={() => setHistoryData(null)}
+        title={`Purchase History — ${historyData?.customer?.name || ""}`}
+        size="lg"
+        footer={
+          <div className="flex flex-wrap justify-between items-center gap-2 w-full">
+            <Button variant="secondary" onClick={() => setHistoryData(null)}>
+              Close
+            </Button>
+            {canCreateInvoice && (
+              <Link
+                to="/sales/new"
+                state={historyData.customer ? { customer: historyData.customer } : undefined}
+                className="btn btn-gold"
+              >
+                <ShoppingCart size={16} />
+                <span>New POS Bill</span>
+              </Link>
+            )}
+          </div>
+        }
+      >
+        {historyData && (
+          <>
+            <div className="kn-alert kn-alert--info flex justify-between flex-wrap gap-2 mb-3">
               <span>Invoices: <strong>{historyData.invoice_count}</strong></span>
               <span>Total Spend: <strong className="tabular-nums">₹{historyData.total_spend}</strong></span>
             </div>
@@ -319,11 +352,26 @@ const CustomerList = () => {
                           {inv.created_at ? new Date(inv.created_at).toLocaleDateString() : "-"}
                         </td>
                         <td>
-                          <Link to={`/sales/${inv.id}`} className="text-blue-600 font-semibold">
+                          <Link
+                            to={`/sales/${inv.id}`}
+                            style={{ color: "#0f172a", fontWeight: 700, textDecoration: "underline" }}
+                          >
                             {inv.invoice_no}
                           </Link>
                         </td>
-                        <td>{inv.status}</td>
+                        <td>
+                          <StatusBadge
+                            variant={
+                              inv.status === "CANCELLED"
+                                ? "danger"
+                                : inv.status?.includes("RETURN")
+                                ? "warning"
+                                : "neutral"
+                            }
+                          >
+                            {inv.status}
+                          </StatusBadge>
+                        </td>
                         <td>{inv.payment_method}</td>
                         <td className="font-bold tabular-nums">₹{inv.total}</td>
                       </tr>
@@ -338,9 +386,20 @@ const CustomerList = () => {
                 </tbody>
               </table>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => !deleting && setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        title="Delete Customer"
+        message={`Remove customer "${deleteTarget?.name || ""}"? Existing invoices will remain intact.`}
+        confirmLabel={deleting ? "Deleting..." : "Delete"}
+        variant="danger"
+        loading={deleting}
+      />
     </div>
   );
 };

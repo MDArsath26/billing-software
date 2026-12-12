@@ -46,17 +46,41 @@
 }
 
 .report-tabs .tab-btn:hover {
-    color: #1e293b;
+    color: #0f172a;
 }
 
 .report-tabs .tab-btn.active {
-    color: #2563eb;
-    border-bottom-color: #2563eb;
+    color: #0f172a;
+    font-weight: 700;
+    border-bottom-color: #f5a623;
 }
 
-.bg-green {
-    background-color: #d1fae5;
-    color: #047857;
+.kn-report-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.kn-reports-two-col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+@media (max-width: 767px) {
+    .kn-reports-two-col {
+        grid-template-columns: 1fr;
+    }
+}
+
+.bg-charcoal {
+    background: linear-gradient(135deg, #0a0d12 0%, #1e293b 100%);
+    color: #f5a623;
+}
+
+.bg-gold {
+    background-color: rgba(245, 166, 35, 0.16);
+    color: #b45309;
 }
 
 .bg-blue {

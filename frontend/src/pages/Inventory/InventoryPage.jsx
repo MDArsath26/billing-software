@@ -1,11 +1,20 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ArrowDownUp, Boxes, History, Plus, X } from "lucide-react";
-import { SearchInput } from "../../components/ui";
+import { ArrowDownUp, Boxes, History, Plus } from "lucide-react";
+import {
+  Button,
+  EmptyState,
+  LoadingSkeleton,
+  Modal,
+  SearchInput,
+  StatusBadge,
+  useToast,
+} from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import api from "../../services/api";
 
 const InventoryPage = () => {
   const { hasPermission } = useAuth();
+  const toast = useToast();
   const canAdjust = hasPermission("inventory.adjust");
 
   const [tab, setTab] = useState("balances"); // balances | movements
@@ -13,9 +22,10 @@ const InventoryPage = () => {
   const [movements, setMovements] = useState([]);
   const [search, setSearch] = useState("");
   const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [movementSearch, setMovementSearch] = useState("");
+  const [movementTypeFilter, setMovementTypeFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [toast, setToast] = useState("");
 
   const [adjustItem, setAdjustItem] = useState(null);
   const [adjustForm, setAdjustForm] = useState({
@@ -63,15 +73,29 @@ const InventoryPage = () => {
         reason: adjustForm.reason.trim(),
       });
       setAdjustItem(null);
-      setToast("Stock adjusted and recorded in ledger.");
-      window.setTimeout(() => setToast(""), 3500);
+      toast?.success?.("Stock adjusted and recorded in ledger.");
       await loadData();
     } catch (err) {
-      setError(err?.response?.data?.detail || "Stock adjustment failed.");
+      const msg = err?.response?.data?.detail || "Stock adjustment failed.";
+      setError(msg);
+      toast?.error?.(msg);
     } finally {
       setSubmitting(false);
     }
   };
+
+  const filteredMovements = movements.filter((m) => {
+    if (movementTypeFilter !== "ALL" && m.movement_type !== movementTypeFilter) {
+      return false;
+    }
+    const q = movementSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (m.product_name && m.product_name.toLowerCase().includes(q)) ||
+      (m.sku && m.sku.toLowerCase().includes(q)) ||
+      (m.reason && m.reason.toLowerCase().includes(q))
+    );
+  });
 
   return (
     <div className="page-container">
@@ -104,7 +128,6 @@ const InventoryPage = () => {
       </div>
 
       {error && <div className="kn-alert kn-alert--error">{error}</div>}
-      {toast && <div className="kn-alert kn-alert--success">{toast}</div>}
 
       {tab === "balances" && (
         <>
@@ -127,7 +150,17 @@ const InventoryPage = () => {
 
           <div className="card">
             {loading ? (
-              <div className="p-6 text-center text-gray-500">Loading stock balances...</div>
+              <div className="p-4">
+                <LoadingSkeleton variant="table" rows={6} />
+              </div>
+            ) : balances.length === 0 ? (
+              <div className="p-6">
+                <EmptyState
+                  icon={Boxes}
+                  title="No stock items found"
+                  description="Try clearing your search or low-stock filter."
+                />
+              </div>
             ) : (
               <div className="table-responsive">
                 <table className="data-table">
@@ -141,56 +174,44 @@ const InventoryPage = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {balances.length > 0 ? (
-                      balances.map((item) => (
-                        <tr key={`${item.product_id}-${item.variant_id || "base"}`}>
-                          <td>
-                            <div className="font-medium">{item.name}</div>
-                            {(item.size || item.colour) && (
-                              <div className="text-xs text-gray-500">
-                                {[item.size, item.colour].filter(Boolean).join(" • ")}
-                              </div>
-                            )}
-                          </td>
-                          <td className="tabular-nums">{item.sku}</td>
-                          <td>
-                            <span
-                              className={`kn-pill ${
-                                item.is_low_stock ? "kn-pill--danger" : "kn-pill--success"
-                              } tabular-nums`}
-                            >
-                              {item.stock_qty} units
-                            </span>
-                          </td>
-                          <td className="tabular-nums">₹{item.selling_price}</td>
-                          {canAdjust && (
-                            <td>
-                              <button
-                                type="button"
-                                className="btn btn-secondary btn-sm"
-                                onClick={() => {
-                                  setAdjustItem(item);
-                                  setAdjustForm({
-                                    movement_type: "PURCHASE",
-                                    quantity_delta: 1,
-                                    reason: "",
-                                  });
-                                }}
-                              >
-                                <ArrowDownUp size={14} />
-                                <span>Adjust</span>
-                              </button>
-                            </td>
+                    {balances.map((item) => (
+                      <tr key={`${item.product_id}-${item.variant_id || "base"}`}>
+                        <td>
+                          <div className="font-medium">{item.name}</div>
+                          {(item.size || item.colour) && (
+                            <div className="text-xs text-gray-500">
+                              {[item.size, item.colour].filter(Boolean).join(" • ")}
+                            </div>
                           )}
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={canAdjust ? 5 : 4} className="text-center p-6 text-gray-500">
-                          No stock items match your filter.
                         </td>
+                        <td className="tabular-nums">{item.sku}</td>
+                        <td>
+                          <StatusBadge variant={item.is_low_stock ? "danger" : "neutral"}>
+                            <span className="tabular-nums">{item.stock_qty} units</span>
+                          </StatusBadge>
+                        </td>
+                        <td className="tabular-nums">₹{item.selling_price}</td>
+                        {canAdjust && (
+                          <td>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => {
+                                setAdjustItem(item);
+                                setAdjustForm({
+                                  movement_type: "PURCHASE",
+                                  quantity_delta: 1,
+                                  reason: "",
+                                });
+                              }}
+                            >
+                              <ArrowDownUp size={14} />
+                              <span>Adjust</span>
+                            </button>
+                          </td>
+                        )}
                       </tr>
-                    )}
+                    ))}
                   </tbody>
                 </table>
               </div>
@@ -200,31 +221,62 @@ const InventoryPage = () => {
       )}
 
       {tab === "movements" && (
-        <div className="card">
-          {loading ? (
-            <div className="p-6 text-center text-gray-500">Loading stock movements...</div>
-          ) : (
-            <div className="table-responsive">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Timestamp</th>
-                    <th>Type</th>
-                    <th>Product / SKU</th>
-                    <th>Delta</th>
-                    <th>Before → After</th>
-                    <th>Actor &amp; Reason</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {movements.length > 0 ? (
-                    movements.map((m) => (
+        <>
+          <div className="flex justify-between items-center flex-wrap gap-3 mb-4">
+            <SearchInput
+              placeholder="Search ledger by item, SKU, or reason..."
+              value={movementSearch}
+              onChange={(e) => setMovementSearch(e.target.value)}
+            />
+            <select
+              value={movementTypeFilter}
+              onChange={(e) => setMovementTypeFilter(e.target.value)}
+              className="kn-filter-select"
+              aria-label="Filter by movement type"
+            >
+              <option value="ALL">All Movements</option>
+              <option value="PURCHASE">Purchase</option>
+              <option value="SALE">Sale</option>
+              <option value="RETURN">Return</option>
+              <option value="ADJUSTMENT">Adjustment</option>
+              <option value="CORRECTION">Correction</option>
+            </select>
+          </div>
+
+          <div className="card">
+            {loading ? (
+              <div className="p-4">
+                <LoadingSkeleton variant="table" rows={6} />
+              </div>
+            ) : filteredMovements.length === 0 ? (
+              <div className="p-6">
+                <EmptyState
+                  icon={History}
+                  title="No stock movements found"
+                  description="Stock adjustments, sales, and returns appear here automatically."
+                />
+              </div>
+            ) : (
+              <div className="table-responsive">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Timestamp</th>
+                      <th>Type</th>
+                      <th>Product / SKU</th>
+                      <th>Delta</th>
+                      <th>Before → After</th>
+                      <th>Actor &amp; Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredMovements.map((m) => (
                       <tr key={m.id}>
                         <td className="text-xs text-gray-500">
                           {m.created_at ? new Date(m.created_at).toLocaleString() : "-"}
                         </td>
                         <td>
-                          <span className="kn-pill kn-pill--info">{m.movement_type}</span>
+                          <StatusBadge variant="info">{m.movement_type}</StatusBadge>
                         </td>
                         <td>
                           <div className="font-medium">{m.product_name}</div>
@@ -232,7 +284,7 @@ const InventoryPage = () => {
                         </td>
                         <td
                           className={`font-bold tabular-nums ${
-                            m.quantity_delta >= 0 ? "text-green-600" : "text-red-500"
+                            m.quantity_delta >= 0 ? "text-amber-700" : "text-red-500"
                           }`}
                         >
                           {m.quantity_delta >= 0 ? `+${m.quantity_delta}` : m.quantity_delta}
@@ -245,91 +297,90 @@ const InventoryPage = () => {
                           <div className="text-xs text-gray-500">{m.actor_email}</div>
                         </td>
                       </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={6} className="text-center p-6 text-gray-500">
-                        No stock movements recorded yet.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
       )}
 
-      {adjustItem && (
-        <div className="kn-modal-backdrop" onClick={() => setAdjustItem(null)}>
-          <div className="kn-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="kn-modal-header">
-              <h2>Adjust Stock: {adjustItem.name}</h2>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setAdjustItem(null)}
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <form onSubmit={handleAdjustSubmit} className="flex flex-col gap-3">
-              <div>
-                <label className="text-sm font-semibold block mb-1">Movement Type</label>
-                <select
-                  value={adjustForm.movement_type}
-                  onChange={(e) =>
-                    setAdjustForm({ ...adjustForm, movement_type: e.target.value })
-                  }
-                >
-                  <option value="PURCHASE">Purchase / Restock (+)</option>
-                  <option value="ADJUSTMENT">Damage / Audit Adjustment (+/-)</option>
-                  <option value="CORRECTION">Inventory Correction (+/-)</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-sm font-semibold block mb-1">
-                  Quantity Delta (Current: {adjustItem.stock_qty})
-                </label>
-                <input
-                  type="number"
-                  value={adjustForm.quantity_delta}
-                  onChange={(e) =>
-                    setAdjustForm({ ...adjustForm, quantity_delta: e.target.value })
-                  }
-                  required
-                />
-                <small className="text-xs text-gray-500">
-                  Use positive numbers to add stock, negative numbers (e.g. -2) to deduct.
-                </small>
-              </div>
-              <div>
-                <label className="text-sm font-semibold block mb-1">Reason *</label>
-                <input
-                  type="text"
-                  placeholder="e.g., Supplier invoice #442 restock or damaged piece"
-                  value={adjustForm.reason}
-                  onChange={(e) => setAdjustForm({ ...adjustForm, reason: e.target.value })}
-                  required
-                />
-              </div>
-              <div className="flex justify-end gap-2 mt-2">
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setAdjustItem(null)}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={submitting}>
-                  <Plus size={15} />
-                  <span>{submitting ? "Updating..." : "Record Adjustment"}</span>
-                </button>
-              </div>
-            </form>
+      <Modal
+        isOpen={Boolean(adjustItem)}
+        onClose={() => !submitting && setAdjustItem(null)}
+        title={`Adjust Stock: ${adjustItem?.name || ""}`}
+        size="md"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setAdjustItem(null)} disabled={submitting}>
+              Cancel
+            </Button>
+            <Button type="submit" form="kn-inv-adjust-form" variant="gold" loading={submitting}>
+              <Plus size={15} />
+              <span>{submitting ? "Updating..." : "Record Adjustment"}</span>
+            </Button>
           </div>
-        </div>
-      )}
+        }
+      >
+        {adjustItem && (
+          <form id="kn-inv-adjust-form" onSubmit={handleAdjustSubmit} className="flex flex-col gap-3">
+            <div>
+              <label className="text-sm font-semibold block mb-1">Movement Type</label>
+              <select
+                value={adjustForm.movement_type}
+                onChange={(e) =>
+                  setAdjustForm({ ...adjustForm, movement_type: e.target.value })
+                }
+              >
+                <option value="PURCHASE">Purchase / Restock (+)</option>
+                <option value="ADJUSTMENT">Damage / Audit Adjustment (+/-)</option>
+                <option value="CORRECTION">Inventory Correction (+/-)</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-sm font-semibold block mb-1">
+                Quantity Delta (Current: {adjustItem.stock_qty})
+              </label>
+              <div className="flex flex-wrap gap-2 mb-2">
+                {[1, 5, 10, -1].map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() =>
+                      setAdjustForm((prev) => ({ ...prev, quantity_delta: chip }))
+                    }
+                  >
+                    {chip > 0 ? `+${chip}` : chip}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="number"
+                value={adjustForm.quantity_delta}
+                onChange={(e) =>
+                  setAdjustForm({ ...adjustForm, quantity_delta: e.target.value })
+                }
+                required
+              />
+              <small className="text-xs text-gray-500">
+                Use positive numbers to add stock, negative numbers (e.g. -2) to deduct.
+              </small>
+            </div>
+            <div>
+              <label className="text-sm font-semibold block mb-1">Reason *</label>
+              <input
+                type="text"
+                placeholder="e.g., Supplier invoice #442 restock or damaged piece"
+                value={adjustForm.reason}
+                onChange={(e) => setAdjustForm({ ...adjustForm, reason: e.target.value })}
+                required
+              />
+            </div>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 };
