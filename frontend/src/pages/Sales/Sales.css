@@ -11,11 +11,12 @@
 /* Invoice Form Styles */
 .invoice-grid {
     display: grid;
-    grid-template-columns: 2fr 1fr;
+    grid-template-columns: minmax(0, 1fr) 390px;
     gap: 1.5rem;
+    align-items: start;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1199px) {
     .invoice-grid {
         grid-template-columns: 1fr;
     }
@@ -113,6 +114,91 @@
     background-color: #fff;
     border: 1px solid #d1d5db;
     color: #111827;
+}
+
+.kn-pos-catalog-grid {
+    margin-top: 0.75rem;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.65rem;
+}
+
+@media (max-width: 1199px) {
+    .kn-pos-catalog-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 520px) {
+    .kn-pos-catalog-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.kn-pos-catalog-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.75rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #ffffff;
+    cursor: pointer;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    min-width: 0;
+}
+
+.kn-pos-catalog-card:hover {
+    border-color: #f5a623;
+    box-shadow: 0 4px 12px rgba(10, 13, 18, 0.06);
+}
+
+.kn-pos-catalog-card.is-in-cart {
+    border-color: #f5a623;
+    background-color: rgba(245, 166, 35, 0.05);
+}
+
+.kn-pos-shortcut-hint {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.12rem 0.45rem;
+    border-radius: 5px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+}
+
+.kn-pos-method-pills {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.45rem;
+}
+
+.kn-pos-method-pill {
+    min-height: 40px;
+    padding: 0.4rem 0.5rem;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.kn-pos-method-pill.is-active {
+    background: linear-gradient(135deg, #0a0d12 0%, #1e293b 100%);
+    color: #f5a623;
+    border-color: #f5a623;
+}
+
+.kn-pos-method-pill:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 
 .kn-pos-item-thumb {
