@@ -1,7 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ImagePlus, Plus, Save, Trash2, X } from "lucide-react";
+import { ArrowLeft, Edit, ImagePlus, Layers, Plus, Save, Trash2 } from "lucide-react";
 import QuantityStepper from "../../components/QuantityStepper/QuantityStepper";
+import {
+  Button,
+  ConfirmDialog,
+  LoadingSkeleton,
+  Modal,
+  StatusBadge,
+  useToast,
+} from "../../components/ui";
 import api from "../../services/api";
 import "./Products.css";
 
@@ -66,8 +74,10 @@ function readFileAsCompressedDataUrl(file) {
 const ProductForm = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const toast = useToast();
   const isEditMode = Boolean(id);
   const fileInputRef = useRef(null);
+  const variantSubmittingRef = useRef(false);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -88,6 +98,22 @@ const ProductForm = () => {
   const [showCatModal, setShowCatModal] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [catSaving, setCatSaving] = useState(false);
+
+  // Variant Manager (Edit Mode)
+  const [variants, setVariants] = useState([]);
+  const [variantModalOpen, setVariantModalOpen] = useState(false);
+  const [editingVariant, setEditingVariant] = useState(null);
+  const [variantForm, setVariantForm] = useState({
+    size: "",
+    colour: "",
+    sku: "",
+    selling_price: "",
+    stock_qty: 0,
+  });
+  const [variantSaving, setVariantSaving] = useState(false);
+  const [variantError, setVariantError] = useState("");
+  const [deleteVariantTarget, setDeleteVariantTarget] = useState(null);
+  const [deletingVariant, setDeletingVariant] = useState(false);
 
   const fetchCategories = useCallback(async () => {
     try {
@@ -121,13 +147,26 @@ const ProductForm = () => {
     }
   }, [id]);
 
+  const fetchVariants = useCallback(async () => {
+    if (!id) return;
+    try {
+      const res = await api.get(`/api/products/${id}/variants/`);
+      setVariants(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      setVariants([]);
+    }
+  }, [id]);
+
   useEffect(() => {
     fetchCategories();
   }, [fetchCategories]);
 
   useEffect(() => {
-    if (isEditMode) fetchProduct();
-  }, [isEditMode, fetchProduct]);
+    if (isEditMode) {
+      fetchProduct();
+      fetchVariants();
+    }
+  }, [isEditMode, fetchProduct, fetchVariants]);
 
   const handleAddCategory = async (e) => {
     e.preventDefault();
@@ -210,6 +249,7 @@ const ProductForm = () => {
         };
         await api.post("/api/products/", createPayload);
       }
+      toast?.success?.(isEditMode ? "Item updated." : "Item created.");
       navigate("/products");
     } catch (err) {
       const data = err?.response?.data;
@@ -226,8 +266,98 @@ const ProductForm = () => {
     }
   };
 
+  const openAddVariantModal = () => {
+    variantSubmittingRef.current = false;
+    setEditingVariant(null);
+    setVariantForm({
+      size: "",
+      colour: "",
+      sku: "",
+      selling_price: formData.selling_price ?? "",
+      stock_qty: 0,
+    });
+    setVariantError("");
+    setVariantModalOpen(true);
+  };
+
+  const openEditVariantModal = (variant) => {
+    variantSubmittingRef.current = false;
+    setEditingVariant(variant);
+    setVariantForm({
+      size: variant.size || "",
+      colour: variant.colour || "",
+      sku: variant.sku || "",
+      selling_price: variant.selling_price ?? "",
+      stock_qty: Number(variant.stock_qty || 0),
+    });
+    setVariantError("");
+    setVariantModalOpen(true);
+  };
+
+  const handleSaveVariant = async (e) => {
+    e.preventDefault();
+    if (variantSubmittingRef.current || variantSaving) return;
+    setVariantError("");
+    if (!variantForm.sku.trim()) {
+      setVariantError("Variant SKU is required.");
+      return;
+    }
+    const priceNum = Number(variantForm.selling_price);
+    if (variantForm.selling_price === "" || !Number.isFinite(priceNum) || priceNum < 0) {
+      setVariantError("Enter a valid variant selling price.");
+      return;
+    }
+    variantSubmittingRef.current = true;
+    setVariantSaving(true);
+    try {
+      const payload = {
+        size: variantForm.size.trim(),
+        colour: variantForm.colour.trim(),
+        sku: variantForm.sku.trim(),
+        selling_price: variantForm.selling_price,
+        stock_qty: Math.max(0, Math.trunc(Number(variantForm.stock_qty || 0))),
+      };
+      if (editingVariant) {
+        await api.patch(`/api/products/variants/${editingVariant.id}/`, payload);
+        toast?.success?.("Variant updated.");
+      } else {
+        await api.post(`/api/products/${id}/variants/`, payload);
+        toast?.success?.("Variant added.");
+      }
+      setVariantModalOpen(false);
+      await Promise.all([fetchVariants(), fetchProduct()]);
+    } catch (err) {
+      const data = err?.response?.data;
+      setVariantError(
+        data?.sku?.[0] || data?.selling_price?.[0] || data?.detail || "Failed to save variant."
+      );
+    } finally {
+      variantSubmittingRef.current = false;
+      setVariantSaving(false);
+    }
+  };
+
+  const handleConfirmDeleteVariant = async () => {
+    if (!deleteVariantTarget) return;
+    setDeletingVariant(true);
+    try {
+      await api.delete(`/api/products/variants/${deleteVariantTarget.id}/`);
+      toast?.success?.("Variant removed.");
+      setDeleteVariantTarget(null);
+      await Promise.all([fetchVariants(), fetchProduct()]);
+    } catch (err) {
+      toast?.error?.(err?.response?.data?.detail || "Failed to delete variant.");
+    } finally {
+      setDeletingVariant(false);
+    }
+  };
+
   if (loading && isEditMode && !formData.name) {
-    return <div className="page-container">Loading item...</div>;
+    return (
+      <div className="page-container kn-simple-product-shell">
+        <LoadingSkeleton variant="lines" count={6} />
+      </div>
+    );
   }
 
   return (
@@ -423,49 +553,196 @@ const ProductForm = () => {
         </button>
       </div>
 
-      {showCatModal && (
-        <div className="kn-modal-backdrop" onClick={() => setShowCatModal(false)}>
-          <div className="kn-modal" style={{ maxWidth: "380px" }} onClick={(e) => e.stopPropagation()}>
-            <div className="kn-modal-header">
-              <h3>Add Category</h3>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setShowCatModal(false)}
-                aria-label="Close"
-              >
-                <X size={15} />
-              </button>
+      {isEditMode && (
+        <div className="card kn-simple-product-card mt-6">
+          <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+            <div className="flex items-center gap-2">
+              <Layers size={18} />
+              <h2 className="text-lg font-bold m-0">Product Variants</h2>
+              <StatusBadge variant="neutral">{variants.length}</StatusBadge>
             </div>
-            <form onSubmit={handleAddCategory} className="flex flex-col gap-3">
-              <div className="form-group">
-                <label htmlFor="new-category-name">Category Name *</label>
-                <input
-                  id="new-category-name"
-                  type="text"
-                  placeholder="e.g. Western, Umbrella"
-                  value={newCategoryName}
-                  onChange={(e) => setNewCategoryName(e.target.value)}
-                  autoFocus
-                  required
-                />
-              </div>
-              <div className="flex justify-end gap-2 mt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowCatModal(false)}
-                  className="btn btn-secondary btn-sm"
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-gold btn-sm" disabled={catSaving}>
-                  {catSaving ? "Adding..." : "Add Category"}
-                </button>
-              </div>
-            </form>
+            <Button variant="gold" size="sm" onClick={openAddVariantModal}>
+              <Plus size={15} />
+              <span>Add Variant</span>
+            </Button>
           </div>
+          {variants.length === 0 ? (
+            <p className="text-sm text-gray-500 m-0">
+              No variants configured. Add a size/colour variant if this item is sold in multiple options.
+            </p>
+          ) : (
+            <div className="table-responsive">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Size / Colour</th>
+                    <th>SKU</th>
+                    <th>Price</th>
+                    <th>Stock</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {variants.map((v) => (
+                    <tr key={v.id}>
+                      <td className="font-medium">
+                        {[v.size, v.colour].filter(Boolean).join(" / ") || "Default"}
+                      </td>
+                      <td className="tabular-nums">{v.sku}</td>
+                      <td className="tabular-nums font-semibold">₹{v.selling_price}</td>
+                      <td>
+                        <StatusBadge variant={Number(v.stock_qty || 0) > 0 ? "neutral" : "danger"}>
+                          {v.stock_qty}
+                        </StatusBadge>
+                      </td>
+                      <td>
+                        <div className="action-buttons">
+                          <button
+                            type="button"
+                            className="btn-icon"
+                            title="Edit Variant"
+                            onClick={() => openEditVariantModal(v)}
+                          >
+                            <Edit size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-icon btn-icon-danger"
+                            title="Remove Variant"
+                            onClick={() => setDeleteVariantTarget(v)}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
+
+      <Modal
+        isOpen={showCatModal}
+        onClose={() => !catSaving && setShowCatModal(false)}
+        title="Add Category"
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setShowCatModal(false)} disabled={catSaving}>
+              Cancel
+            </Button>
+            <Button type="submit" form="kn-add-cat-form" variant="gold" size="sm" loading={catSaving}>
+              Add Category
+            </Button>
+          </div>
+        }
+      >
+        <form id="kn-add-cat-form" onSubmit={handleAddCategory} className="flex flex-col gap-3">
+          <div className="form-group">
+            <label htmlFor="new-category-name">Category Name *</label>
+            <input
+              id="new-category-name"
+              type="text"
+              placeholder="e.g. Western, Umbrella"
+              value={newCategoryName}
+              onChange={(e) => setNewCategoryName(e.target.value)}
+              autoFocus
+              required
+            />
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={variantModalOpen}
+        onClose={() => !variantSaving && setVariantModalOpen(false)}
+        title={editingVariant ? "Edit Variant" : "Add Variant"}
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setVariantModalOpen(false)} disabled={variantSaving}>
+              Cancel
+            </Button>
+            <Button type="submit" form="kn-variant-form" variant="gold" size="sm" loading={variantSaving}>
+              {editingVariant ? "Save Variant" : "Create Variant"}
+            </Button>
+          </div>
+        }
+      >
+        <form id="kn-variant-form" onSubmit={handleSaveVariant} className="flex flex-col gap-3">
+          {variantError && <div className="kn-alert kn-alert--error">{variantError}</div>}
+          <div className="kn-simple-two-col">
+            <div className="form-group">
+              <label htmlFor="var-size">Size</label>
+              <input
+                id="var-size"
+                type="text"
+                placeholder="e.g. M, L, XL"
+                value={variantForm.size}
+                onChange={(e) => setVariantForm((prev) => ({ ...prev, size: e.target.value }))}
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="var-colour">Colour</label>
+              <input
+                id="var-colour"
+                type="text"
+                placeholder="e.g. Black, Gold"
+                value={variantForm.colour}
+                onChange={(e) => setVariantForm((prev) => ({ ...prev, colour: e.target.value }))}
+              />
+            </div>
+          </div>
+          <div className="form-group">
+            <label htmlFor="var-sku">SKU *</label>
+            <input
+              id="var-sku"
+              type="text"
+              value={variantForm.sku}
+              onChange={(e) => setVariantForm((prev) => ({ ...prev, sku: e.target.value }))}
+              required
+            />
+          </div>
+          <div className="kn-simple-two-col">
+            <div className="form-group">
+              <label htmlFor="var-price">Selling Price (₹) *</label>
+              <input
+                id="var-price"
+                type="number"
+                min="0"
+                step="0.01"
+                value={variantForm.selling_price}
+                onChange={(e) => setVariantForm((prev) => ({ ...prev, selling_price: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="var-stock">Stock Qty</label>
+              <input
+                id="var-stock"
+                type="number"
+                min="0"
+                value={variantForm.stock_qty}
+                onChange={(e) => setVariantForm((prev) => ({ ...prev, stock_qty: e.target.value }))}
+              />
+            </div>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteVariantTarget)}
+        onClose={() => !deletingVariant && setDeleteVariantTarget(null)}
+        onConfirm={handleConfirmDeleteVariant}
+        title="Remove Variant"
+        message={`Remove variant "${deleteVariantTarget?.sku || ""}"?`}
+        confirmLabel={deletingVariant ? "Removing..." : "Remove"}
+        variant="danger"
+        loading={deletingVariant}
+      />
     </div>
   );
 };

@@ -12,20 +12,25 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { EmptyState, LoadingSkeleton, StatusBadge, useToast } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import api from "../../services/api";
+import { formatLocalYyyyMmDd } from "../../utils/dateUtils";
 import "./Reports.css";
 
 const Reports = () => {
   const { hasPermission } = useAuth();
+  const toast = useToast();
   const canViewProfit = hasPermission("reports.profit");
   const canExport = hasPermission("reports.export");
 
   const [activeTab, setActiveTab] = useState("sales");
-  const [startDate, setStartDate] = useState(
-    new Date(new Date().setDate(new Date().getDate() - 30)).toISOString().split("T")[0]
-  );
-  const [endDate, setEndDate] = useState(new Date().toISOString().split("T")[0]);
+  const [startDate, setStartDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 30);
+    return formatLocalYyyyMmDd(d);
+  });
+  const [endDate, setEndDate] = useState(() => formatLocalYyyyMmDd(new Date()));
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -80,8 +85,34 @@ const Reports = () => {
       document.body.appendChild(link);
       link.click();
       link.remove();
+      toast?.success?.(`Exported ${filename}`);
     } catch {
-      setError("Failed to export CSV or permission denied.");
+      const msg = "Failed to export CSV or permission denied.";
+      setError(msg);
+      toast?.error?.(msg);
+    }
+  };
+
+  const applyDatePreset = (preset) => {
+    const now = new Date();
+    if (preset === "today") {
+      const todayStr = formatLocalYyyyMmDd(now);
+      setStartDate(todayStr);
+      setEndDate(todayStr);
+    } else if (preset === "7d") {
+      const start = new Date(now);
+      start.setDate(start.getDate() - 7);
+      setStartDate(formatLocalYyyyMmDd(start));
+      setEndDate(formatLocalYyyyMmDd(now));
+    } else if (preset === "30d") {
+      const start = new Date(now);
+      start.setDate(start.getDate() - 30);
+      setStartDate(formatLocalYyyyMmDd(start));
+      setEndDate(formatLocalYyyyMmDd(now));
+    } else if (preset === "month") {
+      const start = new Date(now.getFullYear(), now.getMonth(), 1);
+      setStartDate(formatLocalYyyyMmDd(start));
+      setEndDate(formatLocalYyyyMmDd(now));
     }
   };
 
@@ -89,7 +120,7 @@ const Reports = () => {
     <div className="report-content">
       <div className="stats-grid mb-6">
         <div className="stat-card">
-          <div className="stat-icon bg-green">
+          <div className="stat-icon bg-charcoal">
             <DollarSign size={24} />
           </div>
           <div className="stat-info">
@@ -98,7 +129,7 @@ const Reports = () => {
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon bg-blue">
+          <div className="stat-icon bg-gold">
             <TrendingUp size={24} />
           </div>
           <div className="stat-info">
@@ -126,68 +157,80 @@ const Reports = () => {
             <YAxis />
             <Tooltip />
             <Legend />
-            <Bar dataKey="sales" fill="#0ea5e9" name="Sales (₹)" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="sales" fill="#f5a623" name="Sales (₹)" radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="kn-reports-two-col">
         <div className="card p-6">
           <h3 className="text-lg font-semibold mb-3">By Payment Method</h3>
           {data?.payment_methods?.length > 0 ? (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Method</th>
-                  <th>Bills</th>
-                  <th className="text-right">Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.payment_methods.map((pm) => (
-                  <tr key={pm.method}>
-                    <td className="font-semibold">{pm.method}</td>
-                    <td>{pm.count}</td>
-                    <td className="text-right font-bold tabular-nums">
-                      ₹{Number(pm.amount).toFixed(2)}
-                    </td>
+            <div className="table-responsive">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Method</th>
+                    <th>Bills</th>
+                    <th className="text-right">Amount</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {data.payment_methods.map((pm) => (
+                    <tr key={pm.method}>
+                      <td className="font-semibold">{pm.method}</td>
+                      <td>{pm.count}</td>
+                      <td className="text-right font-bold tabular-nums">
+                        ₹{Number(pm.amount).toFixed(2)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : (
-            <p className="text-sm text-gray-500">No sales in selected date range.</p>
+            <EmptyState
+              icon={DollarSign}
+              title="No payment breakdown"
+              description="No sales recorded in the selected date range."
+            />
           )}
         </div>
 
         <div className="card p-6">
           <h3 className="text-lg font-semibold mb-3">Top Selling Products</h3>
           {data?.top_products?.length > 0 ? (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Product</th>
-                  <th>Qty</th>
-                  <th className="text-right">Revenue</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.top_products.slice(0, 8).map((prod) => (
-                  <tr key={prod.sku}>
-                    <td>
-                      <div className="font-medium">{prod.name}</div>
-                      <div className="text-xs text-gray-500">{prod.sku}</div>
-                    </td>
-                    <td>{prod.qty}</td>
-                    <td className="text-right font-bold tabular-nums">
-                      ₹{Number(prod.revenue).toFixed(2)}
-                    </td>
+            <div className="table-responsive">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th>Qty</th>
+                    <th className="text-right">Revenue</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {data.top_products.slice(0, 8).map((prod) => (
+                    <tr key={prod.sku}>
+                      <td>
+                        <div className="font-medium">{prod.name}</div>
+                        <div className="text-xs text-gray-500">{prod.sku}</div>
+                      </td>
+                      <td>{prod.qty}</td>
+                      <td className="text-right font-bold tabular-nums">
+                        ₹{Number(prod.revenue).toFixed(2)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : (
-            <p className="text-sm text-gray-500">No product sales recorded yet.</p>
+            <EmptyState
+              icon={Package}
+              title="No product sales yet"
+              description="Top-selling items will appear here once invoices are recorded."
+            />
           )}
         </div>
       </div>
@@ -218,7 +261,7 @@ const Reports = () => {
           </div>
         )}
         <div className="stat-card">
-          <div className="stat-icon bg-green">
+          <div className="stat-icon bg-gold">
             <TrendingUp size={24} />
           </div>
           <div className="stat-info">
@@ -252,15 +295,15 @@ const Reports = () => {
                   <td>{p.name}</td>
                   <td>{p.sku}</td>
                   <td className="text-center">
-                    <span
-                      className={`kn-pill ${
+                    <StatusBadge
+                      variant={
                         p.stock_qty < (data.low_stock_threshold || 5)
-                          ? "kn-pill--danger"
-                          : "kn-pill--success"
-                      }`}
+                          ? "danger"
+                          : "neutral"
+                      }
                     >
                       {p.stock_qty}
-                    </span>
+                    </StatusBadge>
                   </td>
                   {data?.total_cost_value !== undefined && (
                     <td className="text-right tabular-nums">
@@ -288,7 +331,7 @@ const Reports = () => {
     <div className="report-content">
       <div className="stats-grid mb-6">
         <div className="stat-card">
-          <div className="stat-icon bg-green">
+          <div className="stat-icon bg-charcoal">
             <DollarSign size={24} />
           </div>
           <div className="stat-info">
@@ -306,13 +349,13 @@ const Reports = () => {
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon bg-purple">
+          <div className="stat-icon bg-gold">
             <TrendingUp size={24} />
           </div>
           <div className="stat-info">
             <h3>Gross Profit</h3>
             <p className="tabular-nums">₹{Number(data?.gross_profit || 0).toFixed(2)}</p>
-            <small className="text-green-600 font-semibold">
+            <small className="font-semibold" style={{ color: "#b45309" }}>
               {data?.total_sales > 0
                 ? ((data.gross_profit / data.total_sales) * 100).toFixed(1)
                 : 0}
@@ -331,13 +374,13 @@ const Reports = () => {
             <YAxis />
             <Tooltip />
             <Legend />
-            <Line type="monotone" dataKey="sales" stroke="#0ea5e9" name="Sales" />
+            <Line type="monotone" dataKey="sales" stroke="#0f172a" name="Sales" strokeWidth={2} />
             <Line
               type="monotone"
               dataKey="profit"
-              stroke="#10b981"
+              stroke="#f5a623"
               name="Profit"
-              strokeWidth={2}
+              strokeWidth={2.5}
             />
           </LineChart>
         </ResponsiveContainer>
@@ -357,26 +400,42 @@ const Reports = () => {
 
         <div className="flex flex-wrap gap-2 items-center w-full sm:w-auto">
           {activeTab !== "inventory" && (
-            <div className="kn-report-date-range">
-              <Calendar size={16} className="text-gray-500" />
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                style={{ width: "auto", border: "none", padding: "0" }}
-              />
-              <span className="text-gray-400">–</span>
-              <input
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                style={{ width: "auto", border: "none", padding: "0" }}
-              />
-            </div>
+            <>
+              <div className="kn-report-presets">
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => applyDatePreset("today")}>
+                  Today
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => applyDatePreset("7d")}>
+                  7D
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => applyDatePreset("30d")}>
+                  30D
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => applyDatePreset("month")}>
+                  This Month
+                </button>
+              </div>
+              <div className="kn-report-date-range">
+                <Calendar size={16} className="text-gray-500" />
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  style={{ width: "auto", border: "none", padding: "0" }}
+                />
+                <span className="text-gray-400">–</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  style={{ width: "auto", border: "none", padding: "0" }}
+                />
+              </div>
+            </>
           )}
 
           {canExport && (
-            <button type="button" onClick={handleExportCsv} className="btn btn-secondary">
+            <button type="button" onClick={handleExportCsv} className="btn btn-gold">
               <Download size={16} />
               <span>Export CSV</span>
             </button>
@@ -414,7 +473,10 @@ const Reports = () => {
 
       <div className="report-body mt-6">
         {loading ? (
-          <div className="text-center py-12 text-gray-500">Loading Report Data...</div>
+          <div className="flex flex-col gap-4">
+            <LoadingSkeleton variant="cards" count={3} />
+            <LoadingSkeleton variant="table" rows={5} />
+          </div>
         ) : data ? (
           <>
             {activeTab === "sales" && renderSalesTab()}
@@ -422,7 +484,13 @@ const Reports = () => {
             {activeTab === "profit" && canViewProfit && renderProfitTab()}
           </>
         ) : (
-          <div className="text-center py-12 text-gray-500">No data available.</div>
+          <div className="card p-6">
+            <EmptyState
+              icon={TrendingUp}
+              title="No report data available"
+              description="Adjust your date range or record transactions to populate reports."
+            />
+          </div>
         )}
       </div>
     </div>

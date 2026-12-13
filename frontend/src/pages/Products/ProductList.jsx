@@ -1,19 +1,32 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Edit, Layers, Plus, Search, Trash2 } from "lucide-react";
+import { Edit, Layers, Package, Plus, Settings, Trash2 } from "lucide-react";
+import {
+  ConfirmDialog,
+  EmptyState,
+  LoadingSkeleton,
+  SearchInput,
+  StatusBadge,
+  useToast,
+} from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import api from "../../services/api";
 import "./Products.css";
 
 const ProductList = () => {
   const { hasPermission } = useAuth();
+  const toast = useToast();
   const canEdit = hasPermission("products.write");
+  const canManageSettings = hasPermission("settings.read");
 
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
+  const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
 
   const fetchAll = useCallback(async () => {
@@ -38,23 +51,36 @@ const ProductList = () => {
     fetchAll();
   }, [fetchAll]);
 
-  const handleDelete = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this product?")) return;
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setError("");
     try {
-      await api.delete(`/api/products/${id}/`);
-      setProducts((prev) => prev.filter((p) => p.id !== id));
+      await api.delete(`/api/products/${deleteTarget.id}/`);
+      setProducts((prev) => prev.filter((p) => p.id !== deleteTarget.id));
+      toast?.success?.(`"${deleteTarget.name}" removed.`);
+      setDeleteTarget(null);
     } catch (err) {
-      setError(err?.response?.data?.detail || "Failed to delete product");
+      const msg = err?.response?.data?.detail || "Failed to delete product.";
+      setError(msg);
+      toast?.error?.(msg);
+    } finally {
+      setDeleting(false);
     }
   };
 
   const filteredProducts = products.filter((product) => {
     const q = searchTerm.toLowerCase();
-    return (
+    const matchesSearch =
       product.name.toLowerCase().includes(q) ||
       product.sku.toLowerCase().includes(q) ||
-      (product.barcode && product.barcode.toLowerCase().includes(q))
-    );
+      (product.barcode && product.barcode.toLowerCase().includes(q));
+    if (!matchesSearch) return false;
+    if (lowStockOnly) {
+      const threshold = Number(product.low_stock_threshold ?? 5);
+      return Number(product.stock_qty || 0) <= threshold;
+    }
+    return true;
   });
 
   return (
@@ -66,31 +92,36 @@ const ProductList = () => {
             Organize items by category, manage stock, and sell fast at POS
           </p>
         </div>
-        {canEdit && (
-          <Link to="/products/new" className="btn btn-gold">
-            <Plus size={18} />
-            <span>Add Item</span>
-          </Link>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {canManageSettings && (
+            <Link to="/settings" className="btn btn-secondary">
+              <Settings size={16} />
+              <span>Manage Categories</span>
+            </Link>
+          )}
+          {canEdit && (
+            <Link to="/products/new" className="btn btn-gold">
+              <Plus size={18} />
+              <span>Add Item</span>
+            </Link>
+          )}
+        </div>
       </div>
 
       {error && <div className="kn-alert kn-alert--error">{error}</div>}
 
       <div className="table-controls flex-wrap gap-3">
-        <div className="search-wrapper">
-          <Search size={18} className="search-icon" />
-          <input
-            type="text"
-            placeholder="Search by name, SKU, or barcode..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
+        <SearchInput
+          placeholder="Search by name, SKU, or barcode..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+        />
 
         <select
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
           className="kn-filter-select"
+          aria-label="Filter by category"
         >
           <option value="">All Categories</option>
           {categories.map((cat) => (
@@ -99,11 +130,38 @@ const ProductList = () => {
             </option>
           ))}
         </select>
+
+        <label className="flex items-center gap-2 text-sm font-semibold cursor-pointer">
+          <input
+            type="checkbox"
+            checked={lowStockOnly}
+            onChange={(e) => setLowStockOnly(e.target.checked)}
+          />
+          <span>Low Stock Only</span>
+        </label>
       </div>
 
       <div className="card">
         {loading ? (
-          <div className="p-6 text-center text-gray-500">Loading products...</div>
+          <div className="p-4">
+            <LoadingSkeleton variant="table" rows={6} />
+          </div>
+        ) : filteredProducts.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              icon={Package}
+              title="No products found"
+              description="Try adjusting your search or category filter, or add a new item."
+              action={
+                canEdit ? (
+                  <Link to="/products/new" className="btn btn-gold">
+                    <Plus size={16} />
+                    <span>Add Item</span>
+                  </Link>
+                ) : null
+              }
+            />
+          </div>
         ) : (
           <div className="table-responsive">
             <table className="data-table">
@@ -119,8 +177,12 @@ const ProductList = () => {
                 </tr>
               </thead>
               <tbody>
-                {filteredProducts.length > 0 ? (
-                  filteredProducts.map((product) => (
+                {filteredProducts.map((product) => {
+                  const stockNum = Number(product.stock_qty || 0);
+                  const threshold = Number(product.low_stock_threshold ?? 5);
+                  const stockVariant =
+                    stockNum <= 0 ? "danger" : stockNum <= threshold ? "warning" : "neutral";
+                  return (
                     <tr key={product.id}>
                       <td>
                         <div className="flex items-center gap-3">
@@ -148,10 +210,10 @@ const ProductList = () => {
                       <td className="tabular-nums">{product.sku}</td>
                       <td>
                         {product.has_variants && product.variants?.length > 0 ? (
-                          <span className="kn-pill kn-pill--info">
+                          <StatusBadge variant="info">
                             <Layers size={12} />
-                            {product.variants.length} Variants
-                          </span>
+                            <span>{product.variants.length} Variants</span>
+                          </StatusBadge>
                         ) : (
                           <span className="text-xs text-gray-400">Standard</span>
                         )}
@@ -159,13 +221,7 @@ const ProductList = () => {
                       <td className="font-semibold tabular-nums">₹{product.selling_price}</td>
                       <td className="tabular-nums">{product.gst_rate || 0}%</td>
                       <td>
-                        <span
-                          className={`badge ${
-                            product.stock_qty > 0 ? "badge-success" : "badge-danger"
-                          }`}
-                        >
-                          {product.stock_qty}
-                        </span>
+                        <StatusBadge variant={stockVariant}>{stockNum}</StatusBadge>
                       </td>
                       {canEdit && (
                         <td>
@@ -175,9 +231,10 @@ const ProductList = () => {
                             </Link>
                             <button
                               type="button"
-                              onClick={() => handleDelete(product.id)}
+                              onClick={() => setDeleteTarget(product)}
                               className="btn-icon btn-icon-danger"
                               title="Delete"
+                              aria-label={`Delete ${product.name}`}
                             >
                               <Trash2 size={16} />
                             </button>
@@ -185,19 +242,24 @@ const ProductList = () => {
                         </td>
                       )}
                     </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={canEdit ? 7 : 6} className="text-center p-6 text-gray-500">
-                      No products found
-                    </td>
-                  </tr>
-                )}
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => !deleting && setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        title="Delete Product"
+        message={`Are you sure you want to delete "${deleteTarget?.name || ""}"? This action cannot be undone if unused.`}
+        confirmLabel={deleting ? "Deleting..." : "Delete"}
+        variant="danger"
+        loading={deleting}
+      />
     </div>
   );
 };

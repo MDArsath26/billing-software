@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Ban, Banknote, Layers, Printer, RotateCcw, Save, Search, Trash2, X } from "lucide-react";
 import { useReactToPrint } from "react-to-print";
 import QuantityStepper from "../../components/QuantityStepper/QuantityStepper";
@@ -19,6 +19,7 @@ import "./Sales.css";
 const InvoiceForm = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const toast = useToast();
   const { hasPermission } = useAuth();
   const isEditMode = Boolean(id);
@@ -212,6 +213,22 @@ const InvoiceForm = () => {
       api.get("/api/products/").then((res) => setProducts(res.data)).catch(() => {});
     }
   }, [isEditMode]);
+
+  useEffect(() => {
+    if (isEditMode) return;
+    const preselected = location.state?.customer;
+    if (!preselected) return;
+    setFormData((prev) => {
+      if (prev.customer_id || prev.customer_name) return prev;
+      return {
+        ...prev,
+        customer_id: preselected.id || null,
+        customer_name: preselected.name || "",
+        customer_phone: preselected.phone || "",
+        customer_address: preselected.address || "",
+      };
+    });
+  }, [isEditMode, location.state]);
 
   useEffect(() => {
     if (isEditMode) fetchInvoiceDetail();
@@ -713,7 +730,7 @@ const InvoiceForm = () => {
                       ? "kn-pill--danger"
                       : formData.status?.includes("RETURN")
                       ? "kn-pill--warning"
-                      : "kn-pill--success"
+                      : "kn-pill--neutral"
                   }`}
                 >
                   {formData.status}

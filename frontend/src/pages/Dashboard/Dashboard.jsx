@@ -3,9 +3,12 @@ import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowRight,
+  BarChart3,
+  Boxes,
   Calendar,
   DollarSign,
   Package,
+  Plus,
   ShoppingCart,
   Sparkles,
   TrendingUp,
@@ -20,6 +23,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { EmptyState, LoadingSkeleton, StatusBadge } from "../../components/ui";
+import { useAuth } from "../../context/AuthContext";
 import api, { getStoreEntitlements } from "../../services/api";
 import "./Dashboard.css";
 
@@ -35,6 +40,7 @@ const StatCard = ({ title, value, subtext, icon, color }) => (
 );
 
 const Dashboard = () => {
+  const { hasPermission } = useAuth();
   const [days, setDays] = useState(7);
   const [stats, setStats] = useState({
     today_sales: 0,
@@ -50,6 +56,7 @@ const Dashboard = () => {
   });
   const [entitlements, setEntitlements] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -59,10 +66,13 @@ const Dashboard = () => {
     ])
       .then(([dashRes, entRes]) => {
         if (!active) return;
+        setError("");
         setStats(dashRes.data);
         setEntitlements(entRes.data);
       })
-      .catch(() => {})
+      .catch(() => {
+        if (active) setError("Failed to load dashboard metrics. Please try again.");
+      })
       .finally(() => {
         if (active) setLoading(false);
       });
@@ -71,7 +81,24 @@ const Dashboard = () => {
     };
   }, [days]);
 
-  if (loading) return <div className="page-container">Loading Kanakku dashboard...</div>;
+  if (loading) {
+    return (
+      <div className="page-container">
+        <div className="page-header flex-wrap gap-3">
+          <div>
+            <h1>Shop Overview</h1>
+            <p className="text-sm text-gray-500">
+              Live billing, stock alerts, and daily sales performance
+            </p>
+          </div>
+        </div>
+        <LoadingSkeleton variant="cards" count={5} />
+        <div className="mt-6">
+          <LoadingSkeleton variant="table" rows={5} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="page-container">
@@ -83,11 +110,12 @@ const Dashboard = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Calendar size={16} className="text-gray-500" />
           <select
             value={days}
             onChange={(e) => {
+              setError("");
               setLoading(true);
               setDays(Number(e.target.value));
             }}
@@ -98,14 +126,46 @@ const Dashboard = () => {
             <option value={14}>Last 14 Days</option>
             <option value={30}>Last 30 Days</option>
           </select>
-          <Link to="/sales/new" className="btn btn-primary">
-            New POS Bill
-          </Link>
+          {hasPermission("invoices.create") && (
+            <Link to="/sales/new" className="btn btn-gold">
+              <Plus size={16} />
+              <span>New POS Bill</span>
+            </Link>
+          )}
         </div>
       </div>
 
+      {error && <div className="kn-alert kn-alert--error mb-4">{error}</div>}
+
+      <div className="kn-dash-quick-actions" aria-label="Quick actions">
+        {hasPermission("invoices.create") && (
+          <Link to="/sales/new" className="kn-dash-quick-chip">
+            <ShoppingCart size={15} />
+            <span>POS Checkout</span>
+          </Link>
+        )}
+        {hasPermission("products.write") && (
+          <Link to="/products/new" className="kn-dash-quick-chip">
+            <Package size={15} />
+            <span>Add Item</span>
+          </Link>
+        )}
+        {hasPermission("inventory.read") && (
+          <Link to="/inventory" className="kn-dash-quick-chip">
+            <Boxes size={15} />
+            <span>Stock &amp; Ledger</span>
+          </Link>
+        )}
+        {hasPermission("reports.sales") && (
+          <Link to="/reports" className="kn-dash-quick-chip">
+            <BarChart3 size={15} />
+            <span>Sales Reports</span>
+          </Link>
+        )}
+      </div>
+
       {entitlements?.status === "TRIAL" && (
-        <div className="kn-alert kn-alert--info flex justify-between items-center flex-wrap">
+        <div className="kn-alert kn-alert--info flex justify-between items-center flex-wrap mb-4">
           <div className="flex items-center gap-2">
             <Sparkles size={17} color="#0284c7" />
             <span>
@@ -137,7 +197,7 @@ const Dashboard = () => {
             maximumFractionDigits: 2,
           })}`}
           icon={<DollarSign size={24} />}
-          color="bg-green"
+          color="bg-charcoal"
         />
         <StatCard
           title="Customers"
@@ -162,7 +222,7 @@ const Dashboard = () => {
       <div className="dashboard-content-grid mt-6">
         <div className="card p-6 chart-container">
           <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-            <TrendingUp size={20} color="#0ea5e9" />
+            <TrendingUp size={20} color="#f5a623" />
             <span>Last {days} Days Revenue</span>
           </h2>
           <div className="h-64 w-full">
@@ -182,7 +242,7 @@ const Dashboard = () => {
                   formatter={(value) => [`₹${Number(value).toFixed(2)}`, "Revenue"]}
                   labelFormatter={(label) => new Date(label).toLocaleDateString()}
                 />
-                <Bar dataKey="revenue" fill="#0ea5e9" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="revenue" fill="#f5a623" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -194,7 +254,7 @@ const Dashboard = () => {
               <AlertTriangle size={20} className="text-orange-500" />
               <span>Low Stock Alerts</span>
             </h2>
-            <Link to="/inventory" className="text-sm text-blue-600 font-semibold">
+            <Link to="/inventory" className="text-sm font-semibold" style={{ color: "#b45309" }}>
               Manage Stock
             </Link>
           </div>
@@ -211,9 +271,11 @@ const Dashboard = () => {
               ))}
             </div>
           ) : (
-            <div className="text-gray-500 text-center py-4">
-              All products are well stocked!
-            </div>
+            <EmptyState
+              icon={Package}
+              title="All items stocked"
+              description="No products are currently below your low-stock threshold."
+            />
           )}
         </div>
       </div>
@@ -241,23 +303,23 @@ const Dashboard = () => {
                 {stats.recent_invoices.map((inv) => (
                   <tr key={inv.id}>
                     <td className="font-semibold">
-                      <Link to={`/sales/${inv.id}`} className="text-blue-600">
+                      <Link to={`/sales/${inv.id}`} style={{ color: "#0f172a", textDecoration: "underline" }}>
                         {inv.invoice_no}
                       </Link>
                     </td>
-                    <td>{inv.customer_name}</td>
+                    <td>{inv.customer_name || "Walk-in"}</td>
                     <td>
-                      <span
-                        className={`kn-pill ${
+                      <StatusBadge
+                        variant={
                           inv.status === "CANCELLED"
-                            ? "kn-pill--danger"
+                            ? "danger"
                             : inv.status?.includes("RETURN")
-                            ? "kn-pill--warning"
-                            : "kn-pill--success"
-                        }`}
+                            ? "warning"
+                            : "neutral"
+                        }
                       >
                         {inv.status || "COMPLETED"}
-                      </span>
+                      </StatusBadge>
                     </td>
                     <td className="text-right font-bold tabular-nums">
                       ₹{Number(inv.total || 0).toFixed(2)}
@@ -268,7 +330,11 @@ const Dashboard = () => {
             </table>
           </div>
         ) : (
-          <div className="text-gray-500 text-sm">No invoices recorded yet.</div>
+          <EmptyState
+            icon={ShoppingCart}
+            title="No invoices recorded yet"
+            description="Create your first POS bill to see live sales activity here."
+          />
         )}
       </div>
     </div>
