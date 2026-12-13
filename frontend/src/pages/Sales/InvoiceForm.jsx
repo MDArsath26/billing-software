@@ -10,7 +10,7 @@ import {
   extractApiErrorMessage,
   parseCurrencyToPaise,
 } from "../../components/Sales/paymentUtils";
-import { StatusBadge, useToast } from "../../components/ui";
+import { EmptyState, StatusBadge, useToast } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import api, { collectInvoicePayment, getInvoicePayments } from "../../services/api";
 import InvoicePrint from "./InvoicePrint";
@@ -27,6 +27,7 @@ const InvoiceForm = () => {
   const canReturn = hasPermission("invoices.return");
 
   const componentRef = useRef(null);
+  const searchInputRef = useRef(null);
   const isMountedRef = useRef(true);
   const activeInvoiceIdRef = useRef(id);
   const idempotencyKeyRef = useRef(
@@ -45,6 +46,27 @@ const InvoiceForm = () => {
   useEffect(() => {
     activeInvoiceIdRef.current = id;
   }, [id]);
+
+  // F2 or '/' focuses the POS barcode/product search without interfering with typing in inputs
+  useEffect(() => {
+    if (isEditMode) return undefined;
+    const handleGlobalKey = (e) => {
+      if (e.key === "F2") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+        return;
+      }
+      if (e.key === "/") {
+        const tag = document.activeElement?.tagName?.toLowerCase();
+        if (tag === "input" || tag === "textarea" || tag === "select") return;
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleGlobalKey);
+    return () => window.removeEventListener("keydown", handleGlobalKey);
+  }, [isEditMode]);
 
   const handlePrint = useReactToPrint({
     contentRef: componentRef,
@@ -808,42 +830,7 @@ const InvoiceForm = () => {
 
       <form id="kn-pos-checkout-form" onSubmit={handleSubmit} className="invoice-grid">
         <div className="card p-6">
-          {isEditMode && (
-        <>
-          <PaymentHistoryCard
-            invoice={formData}
-            canCollectPayment={canCreate}
-            onReceivePayment={() => setDetailPaymentModalOpen(true)}
-            onViewReceipt={(pay) => {
-              setSelectedReceiptPayment(pay);
-              setDetailReceiptModalOpen(true);
-            }}
-          />
-          <ReceivePaymentModal
-            isOpen={detailPaymentModalOpen}
-            onClose={() => setDetailPaymentModalOpen(false)}
-            mode="subsequent"
-            amountDue={formData.balance_due || "0.00"}
-            invoiceNo={formData.invoice_no}
-            invoiceStatus={formData.status}
-            submitting={loading}
-            onConfirm={handleCollectSubsequentPayment}
-          />
-          <ReceiptPreviewModal
-            isOpen={detailReceiptModalOpen}
-            onClose={() => {
-              setDetailReceiptModalOpen(false);
-              setSelectedReceiptPayment(null);
-            }}
-            invoice={formData}
-            payment={selectedReceiptPayment}
-            settings={storeSettings}
-            mode="detail"
-          />
-        </>
-      )}
-
-      {!isEditMode && (
+          {!isEditMode && (
             <div className="form-group mb-4 search-input-wrapper">
               <div className="category-filters mb-3">
                 <div className="flex gap-2 overflow-x-auto pb-2">
@@ -871,10 +858,17 @@ const InvoiceForm = () => {
                 </div>
               </div>
 
-              <label>Scan Barcode or Search Product / SKU</label>
+              <div className="flex justify-between items-center mb-1">
+                <label className="mb-0" htmlFor="kn-pos-search">
+                  Scan Barcode or Search Product / SKU
+                </label>
+                <span className="kn-pos-shortcut-hint">F2 to focus</span>
+              </div>
               <div className="kn-input-wrap">
                 <Search className="kn-input-icon" size={18} />
                 <input
+                  id="kn-pos-search"
+                  ref={searchInputRef}
                   type="text"
                   placeholder="Scan barcode or type name / SKU (press Enter to add)..."
                   value={searchTerm}
@@ -883,18 +877,25 @@ const InvoiceForm = () => {
                 />
               </div>
 
-              {products.length === 0 && (
-                <div className="text-sm text-gray-500 mt-2">
-                  No products found.{" "}
-                  <Link to="/products/new" className="text-blue-600 font-semibold">
-                    Add a product
-                  </Link>{" "}
-                  first.
+              {products.length === 0 ? (
+                <div className="mt-3">
+                  <EmptyState
+                    icon={Layers}
+                    title="No products in catalog"
+                    description="Add your first item to start billing at the POS counter."
+                    action={
+                      <Link to="/products/new" className="btn btn-gold btn-sm">
+                        Add Product
+                      </Link>
+                    }
+                  />
                 </div>
-              )}
-
-              {searchResults.length > 0 && (
-                <div className="product-search-dropdown">
+              ) : searchResults.length === 0 ? (
+                <div className="text-sm text-gray-500 mt-3">
+                  No items match &ldquo;{searchTerm}&rdquo;.
+                </div>
+              ) : (
+                <div className="kn-pos-catalog-grid">
                   {searchResults.map((product) => {
                     const isVariantProduct =
                       product.has_variants && product.variants?.length > 0;
@@ -908,39 +909,56 @@ const InvoiceForm = () => {
                     return (
                       <div
                         key={product.id}
-                        className="dropdown-item flex justify-between items-center gap-3"
+                        className={`kn-pos-catalog-card ${inCartQty > 0 ? "is-in-cart" : ""}`}
                         onClick={() => handleSelectProduct(product)}
                       >
-                        <div className="flex items-center gap-3 min-w-0">
-                          {product.image_url && (
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          {product.image_url ? (
                             <img
                               src={product.image_url}
                               alt={product.name}
                               className="kn-pos-item-thumb"
                             />
-                          )}
-                          <div className="min-w-0">
-                            <div className="font-semibold">
-                              {product.name}{" "}
-                              {isVariantProduct && (
-                                <span className="kn-pill kn-pill--info">
-                                  <Layers size={11} /> {product.variants.length} sizes
-                                </span>
-                              )}
+                          ) : (
+                            <div className="kn-pos-item-thumb flex items-center justify-center bg-slate-100 text-xs font-bold text-slate-600">
+                              {product.name?.slice(0, 2).toUpperCase() || "IT"}
                             </div>
-                            <div className="text-xs text-gray-500">
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="font-semibold text-sm leading-tight">
+                              {product.name}
+                            </div>
+                            <div className="text-xs text-gray-500 mt-0.5">
                               {product.category_name ? `${product.category_name} · ` : ""}
                               Stock: {product.stock_qty}
                             </div>
+                            {isVariantProduct && (
+                              <div className="mt-1">
+                                <StatusBadge variant="info">
+                                  <Layers size={11} />
+                                  <span>{product.variants.length} sizes</span>
+                                </StatusBadge>
+                              </div>
+                            )}
                           </div>
                         </div>
 
                         <div
-                          className="flex items-center gap-3 shrink-0"
+                          className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <div className="font-bold tabular-nums">₹{product.selling_price}</div>
-                          {!isVariantProduct && (
+                          <div className="font-bold tabular-nums text-sm">
+                            ₹{product.selling_price}
+                          </div>
+                          {isVariantProduct ? (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => handleSelectProduct(product)}
+                            >
+                              Select
+                            </button>
+                          ) : (
                             <QuantityStepper
                               size="sm"
                               min={0}
@@ -1027,42 +1045,7 @@ const InvoiceForm = () => {
                     <td className="font-semibold tabular-nums">
                       ₹{Number(item.line_total || 0).toFixed(2)}
                     </td>
-                      {isEditMode && (
-        <>
-          <PaymentHistoryCard
-            invoice={formData}
-            canCollectPayment={canCreate}
-            onReceivePayment={() => setDetailPaymentModalOpen(true)}
-            onViewReceipt={(pay) => {
-              setSelectedReceiptPayment(pay);
-              setDetailReceiptModalOpen(true);
-            }}
-          />
-          <ReceivePaymentModal
-            isOpen={detailPaymentModalOpen}
-            onClose={() => setDetailPaymentModalOpen(false)}
-            mode="subsequent"
-            amountDue={formData.balance_due || "0.00"}
-            invoiceNo={formData.invoice_no}
-            invoiceStatus={formData.status}
-            submitting={loading}
-            onConfirm={handleCollectSubsequentPayment}
-          />
-          <ReceiptPreviewModal
-            isOpen={detailReceiptModalOpen}
-            onClose={() => {
-              setDetailReceiptModalOpen(false);
-              setSelectedReceiptPayment(null);
-            }}
-            invoice={formData}
-            payment={selectedReceiptPayment}
-            settings={storeSettings}
-            mode="detail"
-          />
-        </>
-      )}
-
-      {!isEditMode && (
+                    {!isEditMode && (
                         <td>
                           <button
                             type="button"
@@ -1158,17 +1141,32 @@ const InvoiceForm = () => {
               />
             </div>
             <div className="form-group">
-              <label>Payment Method</label>
-              <select
-                value={formData.payment_method}
-                disabled={isEditMode}
-                onChange={(e) => setFormData({ ...formData, payment_method: e.target.value })}
-              >
-                <option value="CASH">Cash</option>
-                <option value="UPI">UPI</option>
-                <option value="CARD">Card</option>
-                <option value="SPLIT">Split</option>
-              </select>
+              <label>Default Payment Method</label>
+              {isEditMode ? (
+                <select
+                  value={formData.payment_method}
+                  disabled
+                >
+                  <option value="CASH">Cash</option>
+                  <option value="UPI">UPI</option>
+                  <option value="CARD">Card</option>
+                  <option value="SPLIT">Split</option>
+                </select>
+              ) : (
+                <div className="kn-pos-method-pills" role="group" aria-label="Payment method">
+                  {["CASH", "UPI", "CARD", "SPLIT"].map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      className={`kn-pos-method-pill ${formData.payment_method === m ? "is-active" : ""}`}
+                      aria-pressed={formData.payment_method === m}
+                      onClick={() => setFormData({ ...formData, payment_method: m })}
+                    >
+                      {m === "CASH" ? "Cash" : m === "UPI" ? "UPI" : m === "CARD" ? "Card" : "Split"}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
@@ -1208,45 +1206,10 @@ const InvoiceForm = () => {
               <span className="tabular-nums">₹{Number(formData.total || 0).toFixed(2)}</span>
             </div>
 
-            {isEditMode && (
-        <>
-          <PaymentHistoryCard
-            invoice={formData}
-            canCollectPayment={canCreate}
-            onReceivePayment={() => setDetailPaymentModalOpen(true)}
-            onViewReceipt={(pay) => {
-              setSelectedReceiptPayment(pay);
-              setDetailReceiptModalOpen(true);
-            }}
-          />
-          <ReceivePaymentModal
-            isOpen={detailPaymentModalOpen}
-            onClose={() => setDetailPaymentModalOpen(false)}
-            mode="subsequent"
-            amountDue={formData.balance_due || "0.00"}
-            invoiceNo={formData.invoice_no}
-            invoiceStatus={formData.status}
-            submitting={loading}
-            onConfirm={handleCollectSubsequentPayment}
-          />
-          <ReceiptPreviewModal
-            isOpen={detailReceiptModalOpen}
-            onClose={() => {
-              setDetailReceiptModalOpen(false);
-              setSelectedReceiptPayment(null);
-            }}
-            invoice={formData}
-            payment={selectedReceiptPayment}
-            settings={storeSettings}
-            mode="detail"
-          />
-        </>
-      )}
-
-      {!isEditMode && (
+            {!isEditMode && (
               <button
                 type="submit"
-                className="btn btn-primary w-full mt-4"
+                className="btn btn-gold w-full mt-4"
                 disabled={loading}
               >
                 <Save size={18} />
@@ -1296,7 +1259,7 @@ const InvoiceForm = () => {
         <div className="kn-sticky-mobile-bar kn-pos-sticky-bar">
           <div className="kn-pos-sticky-meta">
             <span className="kn-pos-sticky-count">
-              {formData.items.reduce((acc, it) => acc + Number(it.quantity || 0), 0)} items
+              {formData.items.reduce((acc, it) => acc + Number(it.qty ?? it.quantity ?? 0), 0)} items
             </span>
             <span className="kn-pos-sticky-total tabular-nums">
               ₹{Number(formData.total || 0).toFixed(2)}
@@ -1517,41 +1480,6 @@ const InvoiceForm = () => {
             </form>
           </div>
         </div>
-      )}
-
-      {isEditMode && (
-        <>
-          <PaymentHistoryCard
-            invoice={formData}
-            canCollectPayment={canCreate}
-            onReceivePayment={() => setDetailPaymentModalOpen(true)}
-            onViewReceipt={(pay) => {
-              setSelectedReceiptPayment(pay);
-              setDetailReceiptModalOpen(true);
-            }}
-          />
-          <ReceivePaymentModal
-            isOpen={detailPaymentModalOpen}
-            onClose={() => setDetailPaymentModalOpen(false)}
-            mode="subsequent"
-            amountDue={formData.balance_due || "0.00"}
-            invoiceNo={formData.invoice_no}
-            invoiceStatus={formData.status}
-            submitting={loading}
-            onConfirm={handleCollectSubsequentPayment}
-          />
-          <ReceiptPreviewModal
-            isOpen={detailReceiptModalOpen}
-            onClose={() => {
-              setDetailReceiptModalOpen(false);
-              setSelectedReceiptPayment(null);
-            }}
-            invoice={formData}
-            payment={selectedReceiptPayment}
-            settings={storeSettings}
-            mode="detail"
-          />
-        </>
       )}
 
       {!isEditMode && (
