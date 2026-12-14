@@ -1,13 +1,17 @@
 import React, { useEffect, useState } from "react";
 import { Check, Edit2, Folder, Plus, Trash2, X } from "lucide-react";
+import { ConfirmDialog, EmptyState, LoadingSkeleton, useToast } from "../../components/ui";
 import api from "../../services/api";
 
 const CategoryManagement = () => {
+  const toast = useToast();
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [newCategory, setNewCategory] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [editingName, setEditingName] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -37,6 +41,7 @@ const CategoryManagement = () => {
       const response = await api.post("/api/products/categories/", { name: trimmed });
       setCategories((prev) => [response.data, ...prev]);
       setNewCategory("");
+      toast?.success?.(`Category "${trimmed}" added.`);
     } catch (err) {
       setError(err.response?.data?.name?.[0] || "Failed to add category.");
     }
@@ -65,22 +70,30 @@ const CategoryManagement = () => {
       const response = await api.put(`/api/products/categories/${id}/`, { name: trimmed });
       setCategories((prev) => prev.map((c) => (c.id === id ? response.data : c)));
       cancelEdit();
+      toast?.success?.("Category renamed.");
     } catch (err) {
       setError(err.response?.data?.name?.[0] || "Failed to rename category.");
     }
   };
 
-  const handleDeleteCategory = async (id) => {
-    if (!window.confirm("Delete this category? Categories containing items cannot be deleted.")) return;
+  const handleConfirmDeleteCategory = async () => {
+    if (!deleteTarget) return;
     setError("");
+    setDeleting(true);
     try {
-      await api.delete(`/api/products/categories/${id}/`);
-      setCategories((prev) => prev.filter((c) => c.id !== id));
+      await api.delete(`/api/products/categories/${deleteTarget.id}/`);
+      setCategories((prev) => prev.filter((c) => c.id !== deleteTarget.id));
+      toast?.success?.(`Category "${deleteTarget.name}" removed.`);
+      setDeleteTarget(null);
     } catch (err) {
-      setError(
+      const msg =
         err.response?.data?.detail ||
-          "Cannot delete this category because items still reference it. Reassign those items first."
-      );
+        "Cannot delete this category because items still reference it. Reassign those items first.";
+      setError(msg);
+      toast?.error?.(msg);
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -140,7 +153,7 @@ const CategoryManagement = () => {
             ) : (
               <>
                 <div className="flex items-center gap-2 min-w-0">
-                  <Folder size={18} className="text-blue-600" />
+                  <Folder size={18} style={{ color: "#b45309" }} />
                   <span className="font-medium">{category.name}</span>
                 </div>
                 <div className="flex items-center gap-1">
@@ -155,7 +168,7 @@ const CategoryManagement = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDeleteCategory(category.id)}
+                    onClick={() => setDeleteTarget(category)}
                     className="btn-icon btn-icon-danger"
                     title="Delete category"
                     aria-label={`Delete ${category.name}`}
@@ -168,11 +181,26 @@ const CategoryManagement = () => {
           </div>
         ))}
 
-        {loading && <div className="text-sm text-gray-500">Loading categories...</div>}
+        {loading && <LoadingSkeleton variant="lines" count={3} />}
         {!loading && categories.length === 0 && (
-          <div className="text-gray-500 text-center py-4">No categories found.</div>
+          <EmptyState
+            icon={Folder}
+            title="No categories yet"
+            description="Create a category above to organize products and speed up POS filtering."
+          />
         )}
       </div>
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => !deleting && setDeleteTarget(null)}
+        onConfirm={handleConfirmDeleteCategory}
+        title="Delete Category"
+        message={`Delete category "${deleteTarget?.name || ""}"? Categories containing items cannot be deleted.`}
+        confirmLabel={deleting ? "Deleting..." : "Delete"}
+        variant="danger"
+        loading={deleting}
+      />
     </div>
   );
 };

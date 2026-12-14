@@ -42,10 +42,10 @@
 }
 
 .settings-tabs .tab-btn.active {
-    background-color: #eff6ff;
-    color: #2563eb;
-    border-left: 3px solid #2563eb;
-    font-weight: 500;
+    background-color: rgba(245, 166, 35, 0.12);
+    color: #0f172a;
+    border-left: 3px solid #f5a623;
+    font-weight: 700;
 }
 
 .settings-content {
@@ -77,7 +77,7 @@
 
     .settings-tabs .tab-btn.active {
         border-left: none;
-        border-bottom: 3px solid #2563eb;
+        border-bottom: 3px solid #f5a623;
     }
 
     .settings-content {

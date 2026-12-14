@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Download, HelpCircle, Send, Sparkles } from "lucide-react";
+import { EmptyState, LoadingSkeleton, StatusBadge, useToast } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import api, { getStoreEntitlements } from "../../services/api";
 
 const HelpAndData = () => {
   const { hasPermission } = useAuth();
+  const toast = useToast();
   const isOwner = hasPermission("staff.manage");
   const canSubmitSupport = hasPermission("support.manage");
 
@@ -51,11 +53,11 @@ const HelpAndData = () => {
       link.click();
       link.remove();
       setMessage({ type: "success", text: "Full shop data bundle exported successfully." });
+      toast?.success?.("Full shop data bundle exported.");
     } catch (err) {
-      setMessage({
-        type: "error",
-        text: err?.response?.data?.detail || "Only the Store Owner can download full store exports.",
-      });
+      const msg = err?.response?.data?.detail || "Only the Store Owner can download full store exports.";
+      setMessage({ type: "error", text: msg });
+      toast?.error?.(msg);
     }
   };
 
@@ -67,18 +69,27 @@ const HelpAndData = () => {
       await api.post("/api/support/requests/", form);
       setForm({ request_type: "SUPPORT", subject: "", message: "" });
       setMessage({ type: "success", text: "Request submitted to platform support." });
+      toast?.success?.("Support request submitted.");
       await loadAll();
     } catch (err) {
-      setMessage({
-        type: "error",
-        text: err?.response?.data?.detail || "Failed to submit request.",
-      });
+      const msg = err?.response?.data?.detail || "Failed to submit request.";
+      setMessage({ type: "error", text: msg });
+      toast?.error?.(msg);
     } finally {
       setSubmitting(false);
     }
   };
 
-  if (loading) return <div className="page-container">Loading plan &amp; support details...</div>;
+  if (loading) {
+    return (
+      <div className="page-container">
+        <LoadingSkeleton variant="cards" count={3} />
+        <div className="mt-6">
+          <LoadingSkeleton variant="lines" count={5} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="page-container">
@@ -160,13 +171,10 @@ const HelpAndData = () => {
 
           <div className="flex flex-wrap gap-2 mt-4">
             {Object.entries(entitlements.features || {}).map(([key, enabled]) => (
-              <span
-                key={key}
-                className={`kn-pill ${enabled ? "kn-pill--success" : "kn-pill--neutral"}`}
-              >
+              <StatusBadge key={key} variant={enabled ? "warning" : "neutral"}>
                 {enabled && <CheckCircle2 size={12} />}
-                {key.replace(/_/g, " ")}
-              </span>
+                <span>{key.replace(/_/g, " ")}</span>
+              </StatusBadge>
             ))}
           </div>
         </div>
@@ -176,7 +184,7 @@ const HelpAndData = () => {
         {canSubmitSupport && (
           <div className="card p-6">
             <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
-              <HelpCircle size={18} color="#0ea5e9" />
+              <HelpCircle size={18} color="#f5a623" />
               <span>Submit Support or Account Request</span>
             </h2>
             <form onSubmit={handleSubmitTicket} className="flex flex-col gap-3">
@@ -214,7 +222,7 @@ const HelpAndData = () => {
                   placeholder="Describe your question or request..."
                 />
               </div>
-              <button type="submit" className="btn btn-primary" disabled={submitting}>
+              <button type="submit" className="btn btn-gold" disabled={submitting}>
                 <Send size={15} />
                 <span>{submitting ? "Submitting..." : "Submit Request"}</span>
               </button>
@@ -225,30 +233,34 @@ const HelpAndData = () => {
         <div className="card p-6">
           <h2 className="text-lg font-bold mb-4">Your Requests History</h2>
           {tickets.length === 0 ? (
-            <div className="text-sm text-gray-500">No support or account requests submitted yet.</div>
+            <EmptyState
+              icon={HelpCircle}
+              title="No requests yet"
+              description="Submitted support and data export requests will appear here."
+            />
           ) : (
             <div className="flex flex-col gap-3">
               {tickets.map((t) => (
                 <div key={t.id} className="p-3 border rounded bg-gray-50">
-                  <div className="flex justify-between items-center">
+                  <div className="flex justify-between items-center gap-2">
                     <span className="font-bold text-sm">{t.subject}</span>
-                    <span
-                      className={`kn-pill ${
+                    <StatusBadge
+                      variant={
                         t.status === "RESOLVED"
-                          ? "kn-pill--success"
+                          ? "warning"
                           : t.status === "OPEN"
-                          ? "kn-pill--info"
-                          : "kn-pill--neutral"
-                      }`}
+                          ? "info"
+                          : "neutral"
+                      }
                     >
                       {t.status}
-                    </span>
+                    </StatusBadge>
                   </div>
                   <div className="text-xs text-gray-500 mt-1">
                     {t.request_type} · {t.created_at ? new Date(t.created_at).toLocaleDateString() : ""}
                   </div>
                   {t.resolution_note && (
-                    <div className="text-xs text-green-700 mt-2 font-medium">
+                    <div className="text-xs mt-2 font-medium" style={{ color: "#b45309" }}>
                       Resolution: {t.resolution_note}
                     </div>
                   )}

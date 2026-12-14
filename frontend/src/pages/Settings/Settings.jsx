@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Layers, Lock, Receipt, Save, ShieldCheck, Store } from "lucide-react";
 import GoogleSignInButton from "../../components/Auth/GoogleSignInButton";
-import { PasswordInput } from "../../components/ui";
+import { PasswordInput, useToast } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import api, {
   confirmSecondaryVerification,
@@ -16,6 +16,7 @@ import "./Settings.css";
 
 const Settings = () => {
   const { hasPermission } = useAuth();
+  const toast = useToast();
   const canEditSettings = hasPermission("settings.write");
 
   const [activeTab, setActiveTab] = useState("profile");
@@ -84,12 +85,12 @@ const Settings = () => {
       const res = await api.put("/api/auth/settings/", profileData);
       setProfileData((prev) => ({ ...prev, ...res.data }));
       setMessage({ type: "success", text: "Shop profile, GST, and receipt settings saved!" });
+      toast?.success?.("Shop settings saved!");
     } catch (err) {
       const d = err?.response?.data;
-      setMessage({
-        type: "error",
-        text: d?.gstin?.[0] || d?.detail || "Failed to update settings.",
-      });
+      const msg = d?.gstin?.[0] || d?.detail || "Failed to update settings.";
+      setMessage({ type: "error", text: msg });
+      toast?.error?.(msg);
     } finally {
       setLoading(false);
     }
@@ -519,7 +520,7 @@ const Settings = () => {
               {identity && (
                 <div className="p-4 rounded border bg-gray-50">
                   <h3 className="font-bold text-sm mb-3 flex items-center gap-2">
-                    <ShieldCheck size={16} color="#10b981" />
+                    <ShieldCheck size={16} color="#f5a623" />
                     <span>Verified Account Identities</span>
                   </h3>
                   <div className="grid grid-cols-3 gap-3 text-sm mb-4">
@@ -527,14 +528,14 @@ const Settings = () => {
                       <div className="text-xs text-gray-500">Email</div>
                       <div className="font-semibold flex items-center gap-1">
                         <span>{identity.email || "Not set"}</span>
-                        {identity.email_verified && <CheckCircle2 size={14} color="#10b981" />}
+                        {identity.email_verified && <CheckCircle2 size={14} color="#f5a623" />}
                       </div>
                     </div>
                     <div>
                       <div className="text-xs text-gray-500">Phone</div>
                       <div className="font-semibold flex items-center gap-1">
                         <span>{identity.phone || "Not set"}</span>
-                        {identity.phone_verified && <CheckCircle2 size={14} color="#10b981" />}
+                        {identity.phone_verified && <CheckCircle2 size={14} color="#f5a623" />}
                       </div>
                     </div>
                     <div>

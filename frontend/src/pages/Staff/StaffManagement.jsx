@@ -1,18 +1,33 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Shield, UserPlus, X } from "lucide-react";
-import { PasswordInput } from "../../components/ui";
+import { Shield, UserPlus, Users } from "lucide-react";
+import {
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  LoadingSkeleton,
+  Modal,
+  PasswordInput,
+  SearchInput,
+  StatusBadge,
+  useToast,
+} from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import api from "../../services/api";
 
 const StaffManagement = () => {
   const { hasPermission } = useAuth();
+  const toast = useToast();
   const canManage = hasPermission("staff.manage");
 
   const [staff, setStaff] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [toast, setToast] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [roleFilter, setRoleFilter] = useState("ALL");
   const [modalOpen, setModalOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [statusTarget, setStatusTarget] = useState(null);
+  const [toggling, setToggling] = useState(false);
   const [form, setForm] = useState({
     full_name: "",
     email: "",
@@ -40,16 +55,18 @@ const StaffManagement = () => {
   const handleAddStaff = async (e) => {
     e.preventDefault();
     setError("");
+    setSaving(true);
     try {
       await api.post("/api/staff/", form);
       setModalOpen(false);
       setForm({ full_name: "", email: "", phone: "", role: "CASHIER", password: "" });
-      setToast("Staff member added successfully.");
-      window.setTimeout(() => setToast(""), 3500);
+      toast?.success?.("Staff member added successfully.");
       await loadStaff();
     } catch (err) {
       const d = err?.response?.data;
       setError(d?.detail || d?.password?.[0] || d?.email?.[0] || "Failed to add staff.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -57,21 +74,48 @@ const StaffManagement = () => {
     setError("");
     try {
       await api.patch(`/api/staff/${member.id}/`, { role });
+      toast?.success?.(`Updated ${member.full_name}'s role to ${role}.`);
       await loadStaff();
     } catch (err) {
-      setError(err?.response?.data?.detail || "Unable to update role.");
+      const msg = err?.response?.data?.detail || "Unable to update role.";
+      setError(msg);
+      toast?.error?.(msg);
     }
   };
 
-  const handleToggleActive = async (member) => {
+  const handleConfirmToggleActive = async () => {
+    if (!statusTarget) return;
     setError("");
+    setToggling(true);
     try {
-      await api.patch(`/api/staff/${member.id}/`, { is_active: !member.is_active });
+      await api.patch(`/api/staff/${statusTarget.id}/`, { is_active: !statusTarget.is_active });
+      toast?.success?.(
+        statusTarget.is_active
+          ? `${statusTarget.full_name} deactivated.`
+          : `${statusTarget.full_name} reactivated.`
+      );
+      setStatusTarget(null);
       await loadStaff();
     } catch (err) {
-      setError(err?.response?.data?.detail || "Unable to update staff status.");
+      const msg = err?.response?.data?.detail || "Unable to update staff status.";
+      setError(msg);
+      toast?.error?.(msg);
+    } finally {
+      setToggling(false);
     }
   };
+
+  const filteredStaff = staff.filter((m) => {
+    if (roleFilter !== "ALL" && m.role !== roleFilter) return false;
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (m.full_name && m.full_name.toLowerCase().includes(q)) ||
+      (m.username && m.username.toLowerCase().includes(q)) ||
+      (m.email && m.email.toLowerCase().includes(q)) ||
+      (m.phone && m.phone.includes(q))
+    );
+  });
 
   return (
     <div className="page-container">
@@ -84,7 +128,7 @@ const StaffManagement = () => {
         </div>
 
         {canManage && (
-          <button type="button" className="btn btn-primary" onClick={() => setModalOpen(true)}>
+          <button type="button" className="btn btn-gold" onClick={() => setModalOpen(true)}>
             <UserPlus size={16} />
             <span>Add Staff Member</span>
           </button>
@@ -92,14 +136,13 @@ const StaffManagement = () => {
       </div>
 
       {error && <div className="kn-alert kn-alert--error">{error}</div>}
-      {toast && <div className="kn-alert kn-alert--success">{toast}</div>}
 
       <div className="card p-6 mb-6">
         <h3 className="text-sm font-bold mb-3 flex items-center gap-2">
-          <Shield size={16} color="#0ea5e9" />
+          <Shield size={16} color="#f5a623" />
           <span>Role Permission Matrix</span>
         </h3>
-        <div className="grid grid-cols-3 gap-3 text-xs">
+        <div className="grid grid-cols-3 gap-3 text-xs" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))" }}>
           <div className="p-3 rounded border bg-gray-50">
             <div className="font-bold text-sm mb-1">OWNER</div>
             <p className="text-gray-600">
@@ -124,9 +167,38 @@ const StaffManagement = () => {
         </div>
       </div>
 
+      <div className="table-controls flex-wrap gap-3 mb-4">
+        <SearchInput
+          placeholder="Search staff by name, username, email, or phone..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+        />
+        <select
+          value={roleFilter}
+          onChange={(e) => setRoleFilter(e.target.value)}
+          className="kn-filter-select"
+          aria-label="Filter by role"
+        >
+          <option value="ALL">All Roles</option>
+          <option value="OWNER">OWNER</option>
+          <option value="MANAGER">MANAGER</option>
+          <option value="CASHIER">CASHIER</option>
+        </select>
+      </div>
+
       <div className="card">
         {loading ? (
-          <div className="p-6 text-center text-gray-500">Loading team...</div>
+          <div className="p-4">
+            <LoadingSkeleton variant="table" rows={4} />
+          </div>
+        ) : filteredStaff.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              icon={Users}
+              title="No staff members found"
+              description="Try adjusting your search or role filter, or invite a team member."
+            />
+          </div>
         ) : (
           <div className="table-responsive">
             <table className="data-table">
@@ -140,7 +212,7 @@ const StaffManagement = () => {
                 </tr>
               </thead>
               <tbody>
-                {staff.map((m) => (
+                {filteredStaff.map((m) => (
                   <tr key={m.id}>
                     <td>
                       <div className="font-semibold">{m.full_name}</div>
@@ -162,26 +234,22 @@ const StaffManagement = () => {
                           <option value="CASHIER">CASHIER</option>
                         </select>
                       ) : (
-                        <span className="kn-pill kn-pill--info">{m.role}</span>
+                        <StatusBadge variant="info">{m.role}</StatusBadge>
                       )}
                     </td>
                     <td>
-                      <span
-                        className={`kn-pill ${
-                          m.is_active ? "kn-pill--success" : "kn-pill--danger"
-                        }`}
-                      >
+                      <StatusBadge variant={m.is_active ? "warning" : "danger"}>
                         {m.is_active ? "ACTIVE" : "DEACTIVATED"}
-                      </span>
+                      </StatusBadge>
                     </td>
                     {canManage && (
                       <td>
                         <button
                           type="button"
                           className={`btn btn-sm ${
-                            m.is_active ? "btn-secondary" : "btn-primary"
+                            m.is_active ? "btn-secondary" : "btn-gold"
                           }`}
-                          onClick={() => handleToggleActive(m)}
+                          onClick={() => setStatusTarget(m)}
                         >
                           {m.is_active ? "Deactivate" : "Reactivate"}
                         </button>
@@ -195,86 +263,96 @@ const StaffManagement = () => {
         )}
       </div>
 
-      {modalOpen && (
-        <div className="kn-modal-backdrop" onClick={() => setModalOpen(false)}>
-          <div className="kn-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="kn-modal-header">
-              <h2>Add Staff Member</h2>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setModalOpen(false)}
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <form onSubmit={handleAddStaff} className="flex flex-col gap-3">
-              <div>
-                <label className="text-sm font-semibold block mb-1">Full Name *</label>
-                <input
-                  type="text"
-                  value={form.full_name}
-                  onChange={(e) => setForm({ ...form, full_name: e.target.value })}
-                  required
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-sm font-semibold block mb-1">Email</label>
-                  <input
-                    type="email"
-                    value={form.email}
-                    onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className="text-sm font-semibold block mb-1">Phone</label>
-                  <input
-                    type="text"
-                    value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-sm font-semibold block mb-1">Role *</label>
-                  <select
-                    value={form.role}
-                    onChange={(e) => setForm({ ...form, role: e.target.value })}
-                  >
-                    <option value="CASHIER">CASHIER</option>
-                    <option value="MANAGER">MANAGER</option>
-                    <option value="OWNER">OWNER</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-sm font-semibold block mb-1">Initial Password *</label>
-                  <PasswordInput
-                    minLength={8}
-                    value={form.password}
-                    onChange={(e) => setForm({ ...form, password: e.target.value })}
-                    autoComplete="new-password"
-                    placeholder="At least 8 characters"
-                  />
-                </div>
-              </div>
-              <div className="flex justify-end gap-2 mt-2">
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setModalOpen(false)}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  Create Staff Account
-                </button>
-              </div>
-            </form>
+      <Modal
+        isOpen={modalOpen}
+        onClose={() => !saving && setModalOpen(false)}
+        title="Add Staff Member"
+        size="md"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setModalOpen(false)} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" form="kn-add-staff-form" variant="gold" loading={saving}>
+              Create Staff Account
+            </Button>
           </div>
-        </div>
-      )}
+        }
+      >
+        <form id="kn-add-staff-form" onSubmit={handleAddStaff} className="flex flex-col gap-3">
+          <div>
+            <label className="text-sm font-semibold block mb-1">Full Name *</label>
+            <input
+              type="text"
+              value={form.full_name}
+              onChange={(e) => setForm({ ...form, full_name: e.target.value })}
+              required
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-sm font-semibold block mb-1">Email</label>
+              <input
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="text-sm font-semibold block mb-1">Phone</label>
+              <input
+                type="text"
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-sm font-semibold block mb-1">Role *</label>
+              <select
+                value={form.role}
+                onChange={(e) => setForm({ ...form, role: e.target.value })}
+              >
+                <option value="CASHIER">CASHIER</option>
+                <option value="MANAGER">MANAGER</option>
+                <option value="OWNER">OWNER</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-sm font-semibold block mb-1">Initial Password *</label>
+              <PasswordInput
+                minLength={8}
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                autoComplete="new-password"
+                placeholder="At least 8 characters"
+              />
+            </div>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(statusTarget)}
+        onClose={() => !toggling && setStatusTarget(null)}
+        onConfirm={handleConfirmToggleActive}
+        title={statusTarget?.is_active ? "Deactivate Staff Member" : "Reactivate Staff Member"}
+        message={
+          statusTarget?.is_active
+            ? `Deactivate "${statusTarget?.full_name || ""}"? They will lose access to this shop immediately.`
+            : `Reactivate "${statusTarget?.full_name || ""}"?`
+        }
+        confirmLabel={
+          toggling
+            ? "Updating..."
+            : statusTarget?.is_active
+            ? "Deactivate"
+            : "Reactivate"
+        }
+        variant={statusTarget?.is_active ? "danger" : "gold"}
+        loading={toggling}
+      />
     </div>
   );
 };
